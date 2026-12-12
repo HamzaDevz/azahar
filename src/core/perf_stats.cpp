@@ -112,6 +112,7 @@ void PerfStats::EndGameFrame() {
     std::scoped_lock lock{object_mutex};
 
     game_frames += 1;
+    total_game_frames += 1;
     PerfStats::game_frames_updated = true;
 }
 
@@ -130,6 +131,11 @@ double PerfStats::GetMeanFrametime() const {
 PerfStats::Clock::duration PerfStats::GetLastSystemFrameTime() const {
     std::scoped_lock lock{object_mutex};
     return last_system_frame_time;
+}
+
+u64 PerfStats::GetGameFrameCount() const {
+    std::scoped_lock lock{object_mutex};
+    return total_game_frames;
 }
 
 PerfStats::Results PerfStats::GetAndResetStats(microseconds current_system_time_us) {
@@ -214,6 +220,10 @@ double PerfStats::GetStableFrameTimeScale() const {
 }
 
 void FrameLimiter::WaitForFrameAdvance() {
+    waiting_for_frame_advance = true;
+    if (pause_callback) {
+        pause_callback(true);
+    }
     if (wait_callback) {
         // Let the callback wait in short steps, checking for the frame advance in between
         constexpr auto check_interval = std::chrono::milliseconds(2);
@@ -223,10 +233,22 @@ void FrameLimiter::WaitForFrameAdvance() {
     }
     frame_advance_event.Wait();
     frame_advance_event.Reset();
+    waiting_for_frame_advance = false;
+    if (pause_callback) {
+        pause_callback(false);
+    }
+}
+
+bool FrameLimiter::IsWaitingForFrameAdvance() const {
+    return waiting_for_frame_advance;
 }
 
 void FrameLimiter::SetWaitCallback(WaitCallback callback) {
     wait_callback = std::move(callback);
+}
+
+void FrameLimiter::SetPauseCallback(PauseCallback callback) {
+    pause_callback = std::move(callback);
 }
 
 void FrameLimiter::WaitOnce() {

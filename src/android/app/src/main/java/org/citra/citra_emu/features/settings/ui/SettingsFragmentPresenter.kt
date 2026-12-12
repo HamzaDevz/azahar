@@ -12,6 +12,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Build
 import android.text.TextUtils
+import androidx.annotation.StringRes
 import androidx.preference.PreferenceManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlin.math.roundToInt
@@ -21,10 +22,11 @@ import org.citra.citra_emu.R
 import org.citra.citra_emu.display.ScreenLayout
 import org.citra.citra_emu.display.StereoMode
 import org.citra.citra_emu.display.StereoWhichDisplay
-import org.citra.citra_emu.features.settings.model.AbstractSetting
+import org.citra.citra_emu.features.input.GamepadHelper
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.model.FloatSetting
+import org.citra.citra_emu.features.settings.model.InputMappingSetting
 import org.citra.citra_emu.features.settings.model.IntListSetting
 import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.model.StringSetting
@@ -55,6 +57,7 @@ class SettingsFragmentPresenter(
 ) {
     private var menuTag: String? = null
     private lateinit var gameId: String
+    private lateinit var gameTitle: String
     private var settingsList: ArrayList<SettingsItem>? = null
 
     private val settingsActivity get() = fragmentView.activityView as SettingsActivity
@@ -63,21 +66,36 @@ class SettingsFragmentPresenter(
 
     private lateinit var preferences: SharedPreferences
 
-    fun onCreate(menuTag: String, gameId: String) {
+    fun onCreate(menuTag: String, gameId: String, gameTitle: String) {
         this.gameId = gameId
         this.menuTag = menuTag
+        this.gameTitle = gameTitle
     }
 
     fun onViewCreated(settingsAdapter: SettingsAdapter) {
         this.settingsAdapter = settingsAdapter
         preferences = PreferenceManager.getDefaultSharedPreferences(CitraApplication.appContext)
+        settingsAdapter.isPerApp = !TextUtils.isEmpty(gameId)
         loadSettingsList()
     }
 
-    fun loadSettingsList() {
-        if (!TextUtils.isEmpty(gameId)) {
-            settingsActivity.setToolbarTitle("Application Settings: $gameId")
+    private val isPerApp get() = !TextUtils.isEmpty(gameId)
+
+    private fun setSectionTitle(@StringRes sectionRes: Int) {
+        val section = settingsActivity.getString(sectionRes)
+        val title = if (isPerApp) {
+            settingsActivity.getString(
+                R.string.preferences_title_with_application,
+                section,
+                gameTitle
+            )
+        } else {
+            section
         }
+        settingsActivity.setToolbarTitle(title)
+    }
+
+    fun loadSettingsList() {
         val sl = ArrayList<SettingsItem>()
         if (menuTag == null) {
             return
@@ -138,7 +156,9 @@ class SettingsFragmentPresenter(
     private fun getLargerDimension(): Int = getDimensions().max()
 
     private fun addConfigSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_settings))
+        setSectionTitle(
+            if (isPerApp) R.string.application_settings else R.string.preferences_settings
+        )
         sl.apply {
             add(
                 SubmenuSetting(
@@ -215,7 +235,11 @@ class SettingsFragmentPresenter(
 
             add(
                 RunnableSetting(
-                    R.string.reset_to_default,
+                    if (editingSettings.isPerApp()) {
+                        R.string.reset_settings_to_global
+                    } else {
+                        R.string.reset_all_settings
+                    },
                     0,
                     false,
                     R.drawable.ic_restore,
@@ -231,7 +255,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addGeneralSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_general))
+        setSectionTitle(R.string.preferences_general)
         sl.apply {
             add(
                 SwitchSetting(
@@ -339,7 +363,7 @@ class SettingsFragmentPresenter(
 
     @OptIn(ExperimentalStdlibApi::class)
     private fun addSystemSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_system))
+        setSectionTitle(R.string.preferences_system)
         sl.apply {
             add(HeaderSetting(R.string.emulation_settings))
             add(
@@ -622,7 +646,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addCameraSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.camera))
+        setSectionTitle(R.string.camera)
 
         // Get the camera IDs
         val cameraManager =
@@ -808,7 +832,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addControlsSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_controls))
+        setSectionTitle(R.string.preferences_controls)
 
         sl.apply {
             add(
@@ -823,54 +847,34 @@ class SettingsFragmentPresenter(
             )
 
             add(HeaderSetting(R.string.generic_buttons))
-            CitraSettings.buttonKeys.forEachIndexed { i: Int, key: String ->
-                val button = getInputObject(key)
-                add(InputBindingSetting(button, CitraSettings.buttonTitles[i]))
+            GamepadHelper.buttonKeys.forEachIndexed { i: Int, setting: InputMappingSetting ->
+                add(InputBindingSetting(setting, editingSettings, GamepadHelper.buttonTitles[i]))
             }
 
             add(HeaderSetting(R.string.controller_circlepad))
-            CitraSettings.circlePadKeys.forEachIndexed { i: Int, key: String ->
-                val button = getInputObject(key)
-                add(InputBindingSetting(button, CitraSettings.axisTitles[i]))
+            GamepadHelper.circlePadKeys.forEachIndexed { i: Int, setting: InputMappingSetting ->
+                add(InputBindingSetting(setting, editingSettings, GamepadHelper.axisTitles[i]))
             }
 
             add(HeaderSetting(R.string.controller_c))
-            CitraSettings.cStickKeys.forEachIndexed { i: Int, key: String ->
-                val button = getInputObject(key)
-                add(InputBindingSetting(button, CitraSettings.axisTitles[i]))
+            GamepadHelper.cStickKeys.forEachIndexed { i: Int, setting: InputMappingSetting ->
+                add(InputBindingSetting(setting, editingSettings, GamepadHelper.axisTitles[i]))
             }
 
-            add(
-                HeaderSetting(
-                    R.string.controller_dpad_axis,
-                    R.string.controller_dpad_axis_description
-                )
-            )
-            CitraSettings.dPadAxisKeys.forEachIndexed { i: Int, key: String ->
-                val button = getInputObject(key)
-                add(InputBindingSetting(button, CitraSettings.axisTitles[i]))
-            }
-            add(
-                HeaderSetting(
-                    R.string.controller_dpad_button,
-                    R.string.controller_dpad_button_description
-                )
-            )
-            CitraSettings.dPadButtonKeys.forEachIndexed { i: Int, key: String ->
-                val button = getInputObject(key)
-                add(InputBindingSetting(button, CitraSettings.dPadTitles[i]))
+            add(HeaderSetting(R.string.controller_dpad, R.string.controller_dpad_axis_description))
+
+            GamepadHelper.dPadButtonKeys.forEachIndexed { i: Int, setting: InputMappingSetting ->
+                add(InputBindingSetting(setting, editingSettings, GamepadHelper.axisTitles[i]))
             }
 
             add(HeaderSetting(R.string.controller_triggers))
-            CitraSettings.triggerKeys.forEachIndexed { i: Int, key: String ->
-                val button = getInputObject(key)
-                add(InputBindingSetting(button, CitraSettings.triggerTitles[i]))
+            GamepadHelper.triggerKeys.forEachIndexed { i: Int, setting: InputMappingSetting ->
+                add(InputBindingSetting(setting, editingSettings, GamepadHelper.triggerTitles[i]))
             }
 
             add(HeaderSetting(R.string.controller_hotkeys, R.string.controller_hotkeys_description))
-            CitraSettings.hotKeys.forEachIndexed { i: Int, key: String ->
-                val button = getInputObject(key)
-                add(InputBindingSetting(button, CitraSettings.hotkeyTitles[i]))
+            GamepadHelper.hotKeys.forEachIndexed { i: Int, setting: InputMappingSetting ->
+                add(InputBindingSetting(setting, editingSettings, GamepadHelper.hotkeyTitles[i]))
             }
 
             add(HeaderSetting(R.string.miscellaneous))
@@ -900,19 +904,8 @@ class SettingsFragmentPresenter(
         }
     }
 
-    private fun getInputObject(key: String): AbstractSetting<String> =
-        object : AbstractSetting<String> {
-            override val key = key
-            override val section = CitraSettings.SECTION_CONTROLS
-            override val isRuntimeEditable = true
-            override val defaultValue = ""
-            override fun valueFromString(string: String): String = string
-            override fun valueToString(value: String): String = value
-            // TODO: make input mappings also work per-game, which will be easy if we move
-            //  them to config files
-        }
     private fun addGraphicsSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_graphics))
+        setSectionTitle(R.string.preferences_graphics)
         sl.apply {
             add(HeaderSetting(R.string.renderer))
             add(
@@ -1209,6 +1202,16 @@ class SettingsFragmentPresenter(
                     BooleanSetting.USE_SKIP_DUPLICATE_FRAMES.defaultValue
                 )
             )
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.USE_LIMIT_FRAMES_AHEAD_OF_GPU,
+                    R.string.use_limit_frames_ahead_of_gpu,
+                    R.string.use_limit_frames_ahead_of_gpu_description,
+                    BooleanSetting.USE_LIMIT_FRAMES_AHEAD_OF_GPU.key,
+                    BooleanSetting.USE_LIMIT_FRAMES_AHEAD_OF_GPU.defaultValue
+                )
+            )
 
             // Disabled until custom texture implementation gets rewrite, current one overloads RAM
             // and crashes Citra.
@@ -1225,7 +1228,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addLayoutSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_layout))
+        setSectionTitle(R.string.preferences_layout)
         sl.apply {
             add(
                 SingleChoiceSetting(
@@ -1453,9 +1456,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addPerformanceOverlaySettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(
-            settingsActivity.getString(R.string.performance_overlay_options)
-        )
+        setSectionTitle(R.string.performance_overlay_options)
         sl.apply {
             add(HeaderSetting(R.string.visibility))
 
@@ -1563,9 +1564,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addCustomLandscapeSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(
-            settingsActivity.getString(R.string.emulation_landscape_custom_layout)
-        )
+        setSectionTitle(R.string.emulation_landscape_custom_layout)
         sl.apply {
             add(HeaderSetting(R.string.emulation_top_screen))
             add(
@@ -1677,9 +1676,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addCustomPortraitSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(
-            settingsActivity.getString(R.string.emulation_portrait_custom_layout)
-        )
+        setSectionTitle(R.string.emulation_portrait_custom_layout)
         sl.apply {
             add(HeaderSetting(R.string.emulation_top_screen))
             add(
@@ -1791,7 +1788,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addNetworkSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_network))
+        setSectionTitle(R.string.preferences_network)
         sl.apply {
             add(
                 StringInputSetting(
@@ -1817,7 +1814,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addAudioSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_audio))
+        setSectionTitle(R.string.preferences_audio)
         sl.apply {
             add(
                 SliderSetting(
@@ -1875,23 +1872,28 @@ class SettingsFragmentPresenter(
                     IntSetting.AUDIO_INPUT_TYPE.defaultValue
                 )
             )
-            add(
-                SingleChoiceSetting(
-                    editingSettings,
-                    null,
-                    R.string.sound_output_mode,
-                    0,
-                    R.array.soundOutputModes,
-                    R.array.soundOutputModeValues,
-                    getValue = { SystemSaveGame.getSoundOutputMode() },
-                    setValue = { SystemSaveGame.setSoundOutputMode(it) }
+            if (!isPerApp) {
+                add(
+                    SingleChoiceSetting(
+                        editingSettings,
+                        null,
+                        R.string.sound_output_mode,
+                        0,
+                        R.array.soundOutputModes,
+                        R.array.soundOutputModeValues,
+                        getValue = { SystemSaveGame.getSoundOutputMode() },
+                        setValue = { SystemSaveGame.setSoundOutputMode(it) },
+                        descriptionForValue = {
+                            if (it == 2) R.string.sound_output_mode_surround_description else 0
+                        }
+                    )
                 )
-            )
+            }
         }
     }
 
     private fun addDebugSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_debug))
+        setSectionTitle(R.string.preferences_debug)
         sl.apply {
             add(HeaderSetting(R.string.debug_warning))
             add(
@@ -2031,7 +2033,7 @@ class SettingsFragmentPresenter(
     }
 
     private fun addThemeSettings(sl: ArrayList<SettingsItem>) {
-        settingsActivity.setToolbarTitle(settingsActivity.getString(R.string.preferences_theme))
+        setSectionTitle(R.string.preferences_theme)
         sl.apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 add(

@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.OpenableColumns
 import android.text.Html
+import android.text.TextUtils
 import android.text.method.LinkMovementMethod
 import android.view.Surface
 import android.view.View
@@ -262,6 +263,8 @@ object NativeLibrary {
     external fun deleteOpenGLShaderCache(titleId: Long)
     external fun deleteVulkanShaderCache(titleId: Long)
 
+    external fun addDefaultSetting(key: String, value: String)
+
     private var coreErrorAlertResult = false
     private val coreErrorAlertLock = Object()
 
@@ -302,7 +305,10 @@ object NativeLibrary {
 
             CoreError.ErrorSavestate -> {
                 title = emulationActivity.getString(R.string.save_load_error)
-                message = details
+                message = emulationActivity.getString(
+                    R.string.savestate_error_message,
+                    TextUtils.htmlEncode(details)
+                )
                 canContinue = true
             }
 
@@ -1091,6 +1097,8 @@ object NativeLibrary {
         const val DPAD = 780
         const val BUTTON_DEBUG = 781
         const val BUTTON_GPIO14 = 782
+
+        // TODO: replace these with Hotkey buttons - they aren't native!
         const val BUTTON_SWAP = 800
         const val BUTTON_TURBO = 801
     }

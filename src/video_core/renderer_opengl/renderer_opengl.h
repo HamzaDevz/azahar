@@ -58,13 +58,12 @@ private:
     void InitOpenGLObjects();
     void ReloadShader(Settings::StereoRenderOption render_3d);
     void PrepareRendertarget();
-    void LimitFramesAheadOfGpu();
+    void LimitFramesAheadOfGpu() override;
     void RenderScreenshot();
     void RenderToMailbox(const Layout::FramebufferLayout& layout,
                          std::unique_ptr<Frontend::TextureMailbox>& mailbox, bool flipped);
     void ConfigureFramebufferTexture(TextureInfo& texture,
-                                     const Pica::FramebufferConfig& framebuffer,
-                                     const Pica::ColorFill& color_fill);
+                                     const Pica::FramebufferConfig& framebuffer);
     void DrawScreens(const Layout::FramebufferLayout& layout, bool flipped);
     void ApplySecondLayerOpacity(float opacity = 1.0f);
     void ResetSecondLayerOpacity();
@@ -80,7 +79,9 @@ private:
 
     // Loads framebuffer from emulated memory into the display information structure
     void LoadFBToScreenInfo(const Pica::FramebufferConfig& framebuffer, ScreenInfo& screen_info,
-                            bool right_eye, const Pica::ColorFill& color_fill);
+                            bool right_eye);
+    void FillScreen(Common::Vec3<u8> color, ScreenInfo& screen_info,
+                    const OGLTexture& fill_texture);
 
 private:
     Pica::PicaCore& pica;
@@ -97,6 +98,7 @@ private:
 
     // Display information for top and bottom screens respectively
     std::array<ScreenInfo, 3> screen_infos;
+    std::array<OGLTexture, 3> fill_textures;
 
     // Shader uniform location indices
     GLuint uniform_modelview_matrix;
@@ -113,9 +115,7 @@ private:
     GLuint attrib_tex_coord;
 
     FrameDumperOpenGL frame_dumper;
-    bool isSecondaryWindow;
-    bool secondaryWindowEnabled;
-    GLsync previous_frame_fence{};
+    GLsync previous_game_frame_fence{};
 };
 
 } // namespace OpenGL

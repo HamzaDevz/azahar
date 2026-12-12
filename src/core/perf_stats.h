@@ -100,6 +100,9 @@ public:
     /// Gets the host time spent on the last system frame, without the frame limiter wait.
     Clock::duration GetLastSystemFrameTime() const;
 
+    /// Gets the number of game frames since the emulation started.
+    u64 GetGameFrameCount() const;
+
     /**
      * Gets the ratio between walltime and the emulated time of the previous system frame. This is
      * useful for scaling inputs or outputs moving between the two time domains.
@@ -149,6 +152,8 @@ private:
     u32 system_frames = 0;
     /// Cumulative number of game frames (GSP frame submissions) since last reset
     u32 game_frames = 0;
+    /// Number of game frames since the emulation started, without resets.
+    u64 total_game_frames = 0;
     /// Cumulative number of transmitted artic base traffic
     std::atomic<u32> artic_transmitted = 0;
     // System events that affect performance
@@ -198,6 +203,8 @@ public:
     void SetFrameAdvancing(bool value);
     void AdvanceFrame();
     void WaitOnce();
+    /// Whether the emulation thread is stopped until the next frame advance.
+    bool IsWaitingForFrameAdvance() const;
 
     using WaitCallback = std::function<void(std::chrono::steady_clock::time_point deadline)>;
 
@@ -208,10 +215,17 @@ public:
      */
     void SetWaitCallback(WaitCallback callback);
 
+    using PauseCallback = std::function<void(bool paused)>;
+
+    /// Sets a function the emulation thread calls when it starts and stops waiting for frame
+    /// advance.
+    void SetPauseCallback(PauseCallback callback);
+
 private:
     void WaitForFrameAdvance();
 
     WaitCallback wait_callback;
+    PauseCallback pause_callback;
 
     /// Emulated system time (in microseconds) at the last limiter invocation
     std::chrono::microseconds previous_system_time_us{0};
@@ -226,6 +240,8 @@ private:
 
     /// Event to advance the frame when frame advancing is enabled
     Common::Event frame_advance_event;
+
+    std::atomic_bool waiting_for_frame_advance{false};
 };
 
 } // namespace Core

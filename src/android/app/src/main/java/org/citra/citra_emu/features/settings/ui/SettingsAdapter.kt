@@ -41,6 +41,7 @@ import org.citra.citra_emu.databinding.ListItemSettingSwitchBinding
 import org.citra.citra_emu.databinding.ListItemSettingsHeaderBinding
 import org.citra.citra_emu.features.settings.model.AbstractSetting
 import org.citra.citra_emu.features.settings.model.FloatSetting
+import org.citra.citra_emu.features.settings.model.InputMappingSetting
 import org.citra.citra_emu.features.settings.model.view.DateTimeSetting
 import org.citra.citra_emu.features.settings.model.view.InputBindingSetting
 import org.citra.citra_emu.features.settings.model.view.MultiChoiceSetting
@@ -72,6 +73,7 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
     DialogInterface.OnClickListener,
     DialogInterface.OnMultiChoiceClickListener {
     private var settings: ArrayList<SettingsItem>? = null
+    var isPerApp: Boolean = false
     private var clickedItem: SettingsItem? = null
     private var clickedPosition: Int
     private var dialog: AlertDialog? = null
@@ -227,6 +229,8 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
             // Reload the settings list to update the UI
             fragmentView.loadSettingsList()
         }
+
+        notifyItemChanged(position)
     }
 
     private fun onSingleChoiceClick(item: SingleChoiceSetting) {
@@ -266,7 +270,7 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
 
     private fun onStringSingleChoiceClick(item: StringSingleChoiceSetting) {
         clickedItem = item
-        dialog = context?.let {
+        dialog = context.let {
             MaterialAlertDialogBuilder(it)
                 .setTitle(item.nameId)
                 .setSingleChoiceItems(item.choices, item.selectValueIndex, this)
@@ -548,10 +552,22 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
     }
 
     fun onLongClick(setting: AbstractSetting<*>, position: Int): Boolean {
+        val settings = fragmentView.activityView?.editingSettings ?: return false
+
         MaterialAlertDialogBuilder(context)
-            .setMessage(R.string.reset_setting_confirmation)
+            .setMessage(
+                if (settings.isPerApp()) {
+                    R.string.reset_setting_global_confirmation
+                } else {
+                    R.string.reset_setting_confirmation
+                }
+            )
             .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
-                resetSettingToDefault(setting, position)
+                if (settings.isPerApp()) {
+                    resetSettingToGlobal(setting, position)
+                } else {
+                    resetSettingToDefault(setting, position)
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -560,29 +576,25 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
     }
 
     fun <T> resetSettingToDefault(setting: AbstractSetting<T>, position: Int) {
-        fragmentView.activityView?.editingSettings?.setBySettingsContext(
-            setting,
-            setting.defaultValue
-        )
+        val settings = fragmentView.activityView?.editingSettings ?: return
+        // clearing the global file resets to default and ensures it still get
+        // written as empty in the file
+        settings.clearGlobal(setting)
         notifyItemChanged(position)
         fragmentView.onSettingChanged()
         fragmentView.loadSettingsList()
     }
 
-    fun onInputBindingLongClick(setting: InputBindingSetting, position: Int): Boolean {
-        MaterialAlertDialogBuilder(context)
-            .setMessage(R.string.reset_setting_confirmation)
-            .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
-                setting.removeOldMapping()
-                notifyItemChanged(position)
-                fragmentView.onSettingChanged()
-                fragmentView.loadSettingsList()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-
-        return true
+    fun <T> resetSettingToGlobal(setting: AbstractSetting<T>, position: Int) {
+        val settings = fragmentView.activityView?.editingSettings ?: return
+        settings.clearOverride(setting)
+        notifyItemChanged(position)
+        fragmentView.onSettingChanged()
+        fragmentView.loadSettingsList()
     }
+
+    fun <T> onInputBindingLongClick(setting: AbstractSetting<T>, position: Int): Boolean =
+        onLongClick(setting, position)
 
     fun onClickDisabledSetting(isRuntimeDisabled: Boolean, @StringRes disabledMessage: Int) {
         val titleId = if (isRuntimeDisabled) {
@@ -611,13 +623,31 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
     }
 
     fun onLongClickAutoMap(): Boolean {
-        showConfirmationDialog(
-            R.string.controller_clear_all,
-            R.string.controller_clear_all_confirm
-        ) {
-            InputBindingSetting.clearAllBindings()
-            fragmentView.loadSettingsList()
-            fragmentView.onSettingChanged()
+        // If this is the global settings, long click should prompt to clear all maps,
+        // othewise it should prompt to reset all to the global settings
+        val settings = fragmentView.activityView?.editingSettings ?: return false
+        if (settings.isPerApp()) {
+            showConfirmationDialog(
+                R.string.controller_reset_all,
+                R.string.controller_reset_all_confirm
+            ) {
+                for (key in InputMappingSetting.entries) {
+                    settings.clearOverride(key)
+                }
+                fragmentView.loadSettingsList()
+                fragmentView.onSettingChanged()
+            }
+        } else {
+            showConfirmationDialog(
+                R.string.controller_clear_all,
+                R.string.controller_clear_all_confirm
+            ) {
+                for (key in InputMappingSetting.entries) {
+                    settings.setBySettingsContext(key, key.defaultValue)
+                }
+                fragmentView.loadSettingsList()
+                fragmentView.onSettingChanged()
+            }
         }
         return true
     }
