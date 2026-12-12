@@ -91,6 +91,8 @@ class EmulationActivity : AppCompatActivity() {
     private var isRotationBlocked: Boolean = true
     private var isEmulationRunning: Boolean = false
     private var isEmulationReady: Boolean = false
+    private val exitComboHeld = mutableMapOf<Int, Int>()
+    private var exitingToFrontend = false
 
     private fun ensureUserDirectoryReady(): Boolean {
         if (DirectoryInitialization.areCitraDirectoriesReady()) return true
@@ -389,6 +391,10 @@ class EmulationActivity : AppCompatActivity() {
             return false
         }
 
+        if (handleExitCombo(event)) {
+            return true
+        }
+
         if (emulationFragment.isDrawerOpen()) {
             return super.dispatchKeyEvent(event)
         }
@@ -417,6 +423,32 @@ class EmulationActivity : AppCompatActivity() {
                 return false
             }
         }
+    }
+
+    // Select+Start held together on one pad closes the game and goes back to the frontend that
+    // launched it (ES-DE), the same exit in every emulator of the console
+    private fun handleExitCombo(event: KeyEvent): Boolean {
+        val bit = when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_SELECT -> 1
+            KeyEvent.KEYCODE_BUTTON_START -> 2
+            else -> return false
+        }
+        val held = exitComboHeld[event.deviceId] ?: 0
+        if (event.action == KeyEvent.ACTION_UP) {
+            exitComboHeld[event.deviceId] = held and bit.inv()
+            return false
+        }
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
+            return false
+        }
+        exitComboHeld[event.deviceId] = held or bit
+        if ((held or bit) != 3 || exitingToFrontend) {
+            return false
+        }
+        Log.info("[EmulationActivity] Select+Start: leaving the game")
+        exitingToFrontend = true
+        EmulationLifecycleUtil.closeGame()
+        return true
     }
 
     private fun onAmiiboSelected(selectedFile: String) {
