@@ -671,7 +671,7 @@ class EmulationFragment :
             }
         }
 
-        savestates?.forEach {
+        savestates?.filter { it.slot < NativeLibrary.SAVESTATE_SLOT_COUNT }?.forEach {
             var text: String
             if (it.slot == NativeLibrary.QUICKSAVE_SLOT) {
                 text = getString(R.string.emulation_occupied_quicksave_slot, it.time)
@@ -703,7 +703,7 @@ class EmulationFragment :
             }
         }
 
-        savestates?.forEach {
+        savestates?.filter { it.slot < NativeLibrary.SAVESTATE_SLOT_COUNT }?.forEach {
             val text = getString(R.string.emulation_occupied_state_slot, it.slot, it.time)
             popupMenu.menu[it.slot - 1].setTitle(text).setEnabled(true)
         }

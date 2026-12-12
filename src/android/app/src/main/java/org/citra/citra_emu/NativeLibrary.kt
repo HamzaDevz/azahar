@@ -660,6 +660,9 @@ object NativeLibrary {
     const val SAVESTATE_SLOT_COUNT = 11
     const val QUICKSAVE_SLOT = 0
 
+    // Written when Select+Start leaves the game, outside the slots of the in-game menus
+    const val EXIT_STATE_SLOT = SAVESTATE_SLOT_COUNT
+
     external fun getSavestateInfo(): Array<SaveStateInfo>?
 
     external fun saveState(slot: Int)

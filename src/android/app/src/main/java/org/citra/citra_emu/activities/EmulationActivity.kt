@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -468,9 +469,31 @@ class EmulationActivity : AppCompatActivity() {
         }
         Log.info("[EmulationActivity] Select+Start: leaving the game")
         exitingToFrontend = true
-        EmulationLifecycleUtil.closeGame()
+        saveExitStateThenCloseGame()
         return true
     }
+
+    // The native side loads this state at the next boot of the same game. The save runs on the
+    // emulation thread: wait for the file before stopping, at most a few seconds.
+    private fun saveExitStateThenCloseGame() {
+        if (!NativeLibrary.isRunning()) {
+            EmulationLifecycleUtil.closeGame()
+            return
+        }
+        val before = exitStateTime()
+        NativeLibrary.saveState(NativeLibrary.EXIT_STATE_SLOT)
+        Thread({
+            val deadline = SystemClock.uptimeMillis() + 10_000
+            while (SystemClock.uptimeMillis() < deadline && exitStateTime() == before) {
+                Thread.sleep(200)
+            }
+            Log.info("[EmulationActivity] Exit state saved: ${exitStateTime() != before}")
+            runOnUiThread { EmulationLifecycleUtil.closeGame() }
+        }, "ExitStateSave").start()
+    }
+
+    private fun exitStateTime() = NativeLibrary.getSavestateInfo()
+        ?.firstOrNull { it.slot == NativeLibrary.EXIT_STATE_SLOT }?.time
 
     private fun onAmiiboSelected(selectedFile: String) {
         val success = NativeLibrary.loadAmiibo(selectedFile)

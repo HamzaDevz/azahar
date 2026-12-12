@@ -234,6 +234,39 @@ static void WaitForEmulationSurfaces(std::unique_lock<std::recursive_mutex>& sur
     surface_cv.wait(surface_lock, [] { return s_surface != nullptr; });
 }
 
+// A state saved when Select+Start leaves the game (a slot out of the in-game menus) resumes it at
+// the next boot, once: it is moved to another slot first, so that a crash or a kill never brings an
+// old state back on top of newer game saves.
+static void ResumeExitState(Core::System& system) {
+    u64 title_id{};
+    if (system.Movie().GetCurrentMovieID() != 0 ||
+        system.GetAppLoader().ReadProgramId(title_id) != Loader::ResultStatus::Success) {
+        return;
+    }
+    constexpr u32 exit_slot = Core::SaveStateSlotCount;
+    constexpr u32 resume_slot = exit_slot + 1;
+    const auto& states_dir = FileUtil::GetUserPath(FileUtil::UserPath::StatesDir);
+    const auto exit_state = fmt::format("{}{:016X}.{:02d}.cst", states_dir, title_id, exit_slot);
+    const auto resume_state = fmt::format("{}{:016X}.{:02d}.cst", states_dir, title_id, resume_slot);
+    if (!FileUtil::Exists(exit_state)) {
+        return;
+    }
+    if (FileUtil::Exists(resume_state)) {
+        FileUtil::Delete(resume_state);
+    }
+    if (!FileUtil::Rename(exit_state, resume_state)) {
+        return;
+    }
+    const auto info = Core::GetSaveStateInfo(title_id, 0, resume_slot);
+    if (info.slot != resume_slot ||
+        info.status == Core::SaveStateInfo::ValidationStatus::BuildMismatch) {
+        LOG_WARNING(Frontend, "Exit state of {:016X} not loadable, booting normally", title_id);
+        return;
+    }
+    LOG_INFO(Frontend, "Resuming {:016X} from its exit state", title_id);
+    system.SendSignal(Core::System::Signal::Load, resume_slot);
+}
+
 static Core::System::ResultStatus RunCitra(const std::string& filepath) {
     // Citra core only supports a single running instance
     std::scoped_lock lock(running_mutex);
@@ -397,6 +430,8 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
     }
 
     system.RegisterCoreLoopThreadId();
+
+    ResumeExitState(system);
 
     // Start running emulation
     while (!stop_run) {
