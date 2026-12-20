@@ -33,7 +33,7 @@ Mesure : fps médian, vitesse moyenne (1,00 = plein régime) et vitesse minimale
 | Legend of Zelda: Ocarina of Time 3D | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 0,99, min 0,48 | 30 fps natifs | 2026-10-18 | 2fc8920e9 |
 | Legend of Zelda: Tri Force Heroes | 🟠 Menus/intro | titre, intro | 60 fps, vitesse 0,99, min 0,60 | | 2026-10-18 | 2fc8920e9 |
 | Luigi's Mansion | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 0,99, min 0,47 (cache chaud) | à froid vitesse 0,95, min 0,23 | 2026-10-18 | 011e5df1b |
-| Luigi's Mansion 2 | 🟠 Menus/intro | titre, intro | 60 fps, vitesse 0,99, min 0,78 (cache chaud) | le plus lourd (frame_ms 11-16) ; à froid min 0,02 sans shaders asynchrones, 0,84 avec | 2026-10-18 | 011e5df1b |
+| Luigi's Mansion 2 | 🟠 Menus/intro | titre, intro | 60 fps, vitesse 1,00 (min 0,97) en 1x par jeu (`config/custom/0004000000076500.ini`) | sur la télé, la résolution auto donne 3x : vitesse 0,50 (gpu_ms 26, le GPU reste à 660 MHz) ; 2x 0,78 ; 3x avec le GPU figé à 1100 MHz 0,82 ; rendre l'œil droit ne change rien | 2026-12-20 | 9cd2258bd |
 | Mario & Luigi: Dream Team Bros. | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 0,99, min 0,47 | 30 fps natifs | 2026-10-18 | 2fc8920e9 |
 | Mario & Luigi: Paper Jam Bros. | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 1,00, min 0,99 (cache chaud) | à froid vitesse 0,95, min 0,23 | 2026-10-18 | 011e5df1b |
 | Mario & Luigi: Superstar Saga + Bowser's Minions | 🟠 Menus/intro | titre, intro | 60 fps, vitesse 0,98, min 0,17 | à-coups au premier lancement (cache froid) | 2026-10-18 | 2fc8920e9 |
