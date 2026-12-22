@@ -29,15 +29,15 @@ Mesure : fps médian, vitesse moyenne (1,00 = plein régime) et vitesse minimale
 |---|---|---|---|---|---|---|
 | Captain Toad: Treasure Tracker | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 1,00, min 0,95 | 30 fps natifs | 2026-10-18 | 2fc8920e9 |
 | Legend of Zelda: A Link Between Worlds | 🟠 Menus/intro | titre | 60 fps, vitesse 0,96, min 0,64 | banc bloqué à la saisie du nom : 10 s mesurées seulement | 2026-10-18 | 2fc8920e9 |
-| Legend of Zelda: Majora's Mask 3D (EU) | 🟠 Menus/intro | titre | 29 fps, vitesse 0,89, min 0,20 | 7 s mesurées seulement, à refaire | 2026-10-18 | 2fc8920e9 |
-| Legend of Zelda: Ocarina of Time 3D | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 0,99, min 0,48 | 30 fps natifs | 2026-10-18 | 2fc8920e9 |
+| Legend of Zelda: Majora's Mask 3D (EU) | 🟠 Menus/intro | titre | 29 fps, vitesse 0,89, min 0,20 ; avec le pack HD, sur la télé : 59,5 images présentées/s sur 4 s (SurfaceFlinger) | 7 s mesurées seulement, à refaire ; pack HD Henriko 3.0b (1080p) dans `load/textures/0004000000125600` (dossier USA 125500 renommé), textures fines vues sur la télé, menus en français | 2026-12-22 | 9cd2258bd |
+| Legend of Zelda: Ocarina of Time 3D | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 0,99, min 0,48 | 30 fps natifs ; pack HD Henriko 6.0d (1080p) dans `load/textures/0004000000033600` (dossier 33500 renommé) : le titre affiche le logo « 4K » du pack, « Appuyez sur START » en français ; fps avec le pack pas encore mesurés | 2026-12-22 | 9cd2258bd |
 | Legend of Zelda: Tri Force Heroes | 🟠 Menus/intro | titre, intro | 60 fps, vitesse 0,99, min 0,60 | | 2026-10-18 | 2fc8920e9 |
 | Luigi's Mansion | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 0,99, min 0,47 (cache chaud) | à froid vitesse 0,95, min 0,23 | 2026-10-18 | 011e5df1b |
 | Luigi's Mansion 2 | 🟠 Menus/intro | titre, intro | 60 fps, vitesse 1,00 (min 0,97) en 1x par jeu (`config/custom/0004000000076500.ini`) | sur la télé, la résolution auto donne 3x : vitesse 0,50 (gpu_ms 26, le GPU reste à 660 MHz) ; 2x 0,78 ; 3x avec le GPU figé à 1100 MHz 0,82 ; rendre l'œil droit ne change rien | 2026-12-20 | 9cd2258bd |
 | Mario & Luigi: Dream Team Bros. | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 0,99, min 0,47 | 30 fps natifs | 2026-10-18 | 2fc8920e9 |
 | Mario & Luigi: Paper Jam Bros. | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 1,00, min 0,99 (cache chaud) | à froid vitesse 0,95, min 0,23 | 2026-10-18 | 011e5df1b |
 | Mario & Luigi: Superstar Saga + Bowser's Minions | 🟠 Menus/intro | titre, intro | 60 fps, vitesse 0,98, min 0,17 | à-coups au premier lancement (cache froid) | 2026-10-18 | 2fc8920e9 |
-| Mario Kart 7 (EU) | 🟠 Menus/intro | titre, intro | 60 fps, vitesse 0,99, min 0,87 | | 2026-10-18 | 2fc8920e9 |
+| Mario Kart 7 (EU) | 🟠 Menus/intro | titre, intro | 60 fps, vitesse 0,99, min 0,87 | pack « Texture Enhanced » Kusen Tek dans `load/textures/0004000000030700` (dossier USA 30800 renommé) : illustration du titre nette sur la télé, menus en français ; fps avec le pack pas encore mesurés, course non vue | 2026-12-22 | 9cd2258bd |
 | Mario Party: Star Rush | 🟠 Menus/intro | titre, intro | 30 fps, vitesse 0,99, min 0,52 | 30 fps natifs | 2026-10-18 | 2fc8920e9 |
 | Mario Party: The Top 100 | 🟠 Menus/intro | titre | 30 fps, vitesse 0,98, min 0,77 | 11 s mesurées seulement | 2026-10-18 | 2fc8920e9 |
 | Mario Tennis Open | 🟠 Menus/intro | titre | 30 fps, vitesse 0,97, min 0,73 | 11 s mesurées seulement | 2026-10-18 | 2fc8920e9 |
