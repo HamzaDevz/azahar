@@ -13,10 +13,13 @@
 #include "common/file_util.h"
 #include "common/logging/log.h"
 #include "common/scm_rev.h"
+#include "common/settings.h"
 #include "common/swap.h"
 #include "common/zstd_compression.h"
 #include "core/core.h"
+#include "core/hle/kernel/process.h"
 #include "core/loader/loader.h"
+#include "core/memory.h"
 #include "core/movie.h"
 #include "core/savestate.h"
 #include "network/network.h"
@@ -198,6 +201,36 @@ void System::SaveState(u32 slot) const {
     }
 }
 
+// What a cheat wrote over the code of the game is in the states too, and stays there once the cheat
+// is gone. Put the original code back: the cheats still enabled write theirs again.
+static void RestoreGameCode(System& system, u64 title_id) {
+    if (Settings::values.plugin_loader_enabled.GetValue()) {
+        return; // Plugins hook the code once, at boot
+    }
+    for (const auto& process : system.Kernel().GetProcessList()) {
+        const auto& codeset = process->codeset;
+        if (!codeset || codeset->program_id != title_id) {
+            continue;
+        }
+        const auto& code = codeset->CodeSegment();
+        if (code.offset + code.size > codeset->memory.size()) {
+            continue;
+        }
+        std::array<u8, Memory::CITRA_PAGE_SIZE> page;
+        for (u32 pos = 0; pos < code.size; pos += Memory::CITRA_PAGE_SIZE) {
+            const VAddr addr = code.addr + pos;
+            const u8* original = codeset->memory.data() + code.offset + pos;
+            const std::size_t size = std::min(code.size - pos, Memory::CITRA_PAGE_SIZE);
+            system.Memory().ReadBlock(*process, addr, page.data(), size);
+            if (std::memcmp(page.data(), original, size) != 0) {
+                LOG_WARNING(Core, "Edited code in the state, original put back at {:08X}", addr);
+                system.Memory().WriteBlock(*process, addr, original, size);
+                system.InvalidateCacheRange(addr, size);
+            }
+        }
+    }
+}
+
 void System::LoadState(u32 slot) {
     if (app_loader) {
         if (!app_loader->SupportsSaveStates()) {
@@ -247,6 +280,7 @@ void System::LoadStateData(std::span<const u8> compressed) {
     std::istream stream{&buffer};
     iarchive ia{stream};
     ia&* this;
+    RestoreGameCode(*this, title_id);
 }
 
 std::vector<u8> System::SaveStateBuffer() const {

@@ -13,23 +13,34 @@ namespace Cheats {
 
 namespace {
 
-// Monster Hunter 4 Ultimate (EU, no update) blends two shifted copies of the picture as its 2D
-// antialiasing. Half a native pixel is invisible on a console, and a blurry double image once the
-// internal resolution goes up.
+// Monster Hunter 4 Ultimate, EU without the update.
 void PatchMonsterHunter4U(Core::System& system, const Kernel::Process& process) {
     constexpr VAddr SIGNATURE = 0x0014C6B8; // Literal holding RENDERER, moves with the update
     constexpr VAddr RENDERER = 0x010572C4;
+    constexpr VAddr NOT_RENDERER = 0x010572CC; // Where the renderer is with the update
     constexpr u32 FLAGS_OFFSET = 0x6BA8;
     constexpr u32 FLAG_FSAA_2D = 1U << 10;
-
-    if (Settings::values.resolution_factor.GetValue() == 1) {
-        return;
-    }
+    constexpr u32 CHEAT_FLAGS = 0x010F036E;
 
     auto& memory = system.Memory();
     if (!memory.IsValidVirtualAddress(process, SIGNATURE) ||
         !memory.IsValidVirtualAddress(process, RENDERER) ||
         memory.Read32(process, SIGNATURE) != RENDERER) {
+        return;
+    }
+
+    // The "No Dithering" cheat is made for the update: here it writes into another object, always
+    // zero there, and the states keep it.
+    const VAddr stray_addr = memory.Read32(process, NOT_RENDERER) + FLAGS_OFFSET;
+    if (memory.IsValidVirtualAddress(process, stray_addr) &&
+        memory.Read32(process, stray_addr) == CHEAT_FLAGS) {
+        LOG_INFO(Core_Cheats, "Monster Hunter 4 Ultimate: stray cheat value cleared");
+        memory.Write32(process, stray_addr, 0);
+    }
+
+    // The 2D antialiasing blends two shifted copies of the picture. Half a native pixel is
+    // invisible on a console, and a blurry double image once the internal resolution goes up.
+    if (Settings::values.resolution_factor.GetValue() == 1) {
         return;
     }
     const VAddr flags_addr = memory.Read32(process, RENDERER) + FLAGS_OFFSET;
