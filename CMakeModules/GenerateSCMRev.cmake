@@ -52,4 +52,17 @@ if (ENABLE_FREECAM)
     set(COMBINED "${COMBINED}ENABLE_FREECAM")
 endif()
 string(MD5 SHADER_CACHE_VERSION "${COMBINED}")
+
+# Our own commits since the last upstream merge keep the save state layout, so a suspended game
+# survives an odin3 update. A merge may change a serialized class: it starts the list again.
+set(SAVESTATE_REVS "")
+execute_process(COMMAND git log -1 --merges --first-parent --format=%H
+                WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                OUTPUT_VARIABLE LAST_MERGE OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if (LAST_MERGE)
+    execute_process(COMMAND git rev-list --first-parent "${LAST_MERGE}^..HEAD"
+                    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                    OUTPUT_VARIABLE SAVESTATE_REVS OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    string(REPLACE "\n" " " SAVESTATE_REVS "${SAVESTATE_REVS}")
+endif()
 configure_file("${CMAKE_SOURCE_DIR}/src/common/scm_rev.cpp.in" "scm_rev.cpp" @ONLY)

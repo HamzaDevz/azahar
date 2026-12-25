@@ -6,6 +6,7 @@
 #include <cstring>
 #include <istream>
 #include <sstream>
+#include <string_view>
 #include <cryptopp/hex.h>
 #include <fmt/ranges.h>
 #include "common/archives.h"
@@ -70,7 +71,8 @@ static bool ValidateSaveState(const CSTHeader& header, SaveStateInfo& info, u64 
     const std::string build_version =
         header.zero_2 == 0 ? reinterpret_cast<const char*>(header.build_version.data()) : "";
 
-    if (revision == Common::g_scm_rev) {
+    if (revision == Common::g_scm_rev ||
+        std::string_view{Common::g_savestate_revs}.find(revision) != std::string_view::npos) {
         info.status = SaveStateInfo::ValidationStatus::OK;
     } else {
         info.build_name = build_name;
