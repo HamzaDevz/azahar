@@ -542,7 +542,7 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
 
         if (instance.IsVertexInputDynamicStateSupported() &&
             (std::memcmp(&vertex_layout, &current_vertex_layout, sizeof(VertexLayout)) != 0 ||
-             is_dirty)) {
+             is_dirty || (pipeline_dirty && instance.LosesVertexInputOnPipelineChange()))) {
             const VertexInputState vertex_input = MakeVertexInputState(instance, vertex_layout);
             cmdbuf.setVertexInputEXT(vertex_input.binding_count, vertex_input.bindings.data(),
                                      vertex_input.attribute_count, vertex_input.attributes.data());

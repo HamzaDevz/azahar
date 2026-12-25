@@ -146,6 +146,11 @@ public:
         return loses_dynamic_state_on_pipeline_change;
     }
 
+    /// Returns true when the driver can drop the dynamic vertex input if another pipeline is bound
+    bool LosesVertexInputOnPipelineChange() const {
+        return driver_id == vk::DriverIdKHR::eQualcommProprietary;
+    }
+
     /// Returns true when VK_EXT_vertex_input_dynamic_state is supported
     bool IsVertexInputDynamicStateSupported() const {
         return vertex_input_dynamic_state;
