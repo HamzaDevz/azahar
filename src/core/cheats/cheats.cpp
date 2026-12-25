@@ -8,8 +8,11 @@
 #include "common/file_util.h"
 #include "core/cheats/cheats.h"
 #include "core/cheats/gateway_cheat.h"
+#include "core/cheats/title_patches.h"
 #include "core/core.h"
 #include "core/core_timing.h"
+#include "core/hle/kernel/kernel.h"
+#include "core/hle/kernel/process.h"
 
 namespace Cheats {
 
@@ -111,6 +114,9 @@ void CheatEngine::RunCallback([[maybe_unused]] std::uintptr_t user_data, s64 cyc
                 cheat->Execute(system, process_id);
             }
         }
+    }
+    if (const auto process = system.Kernel().GetProcessById(process_id)) {
+        ApplyTitlePatches(system, *process);
     }
     system.CoreTiming().ScheduleEvent(run_interval_ticks - cycles_late, event);
 }

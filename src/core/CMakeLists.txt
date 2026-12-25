@@ -34,6 +34,8 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     cheats/cheats.h
     cheats/gateway_cheat.cpp
     cheats/gateway_cheat.h
+    cheats/title_patches.cpp
+    cheats/title_patches.h
     core.cpp
     core.h
     core_timing.cpp
