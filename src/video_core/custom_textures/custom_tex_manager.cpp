@@ -521,10 +521,12 @@ std::vector<FileUtil::FSTEntry> CustomTexManager::GetTextures(u64 title_id) {
         FileUtil::CreateFullPath(load_path);
     }
 
-    FileUtil::FSTEntry texture_dir;
-    std::vector<FileUtil::FSTEntry> textures;
-    FileUtil::ScanDirectoryTree(load_path, texture_dir, 64);
-    FileUtil::GetAllFilesFromNestedEntries(texture_dir, textures);
+    texture_index = std::make_unique<TextureIndex>(
+        load_path, fmt::format("{}textures/{:016X}.txt",
+                               GetUserPath(FileUtil::UserPath::CacheDir), title_id));
+    auto textures = texture_index->List();
+    // Late and slow enough to leave the SD card to the game while it loads its first scenes.
+    texture_index->RefreshInBackground(std::chrono::seconds{60}, std::chrono::milliseconds{5});
     return textures;
 }
 

@@ -13,6 +13,7 @@
 #include <unordered_set>
 #include "common/thread_worker.h"
 #include "video_core/custom_textures/material.h"
+#include "video_core/custom_textures/texture_index.h"
 #include "video_core/rasterizer_interface.h"
 
 namespace Core {
@@ -161,6 +162,7 @@ private:
     std::unordered_map<u64, Material*> imported_map;
 #endif
     std::unique_ptr<Common::ThreadWorker> workers;
+    std::unique_ptr<TextureIndex> texture_index;
     bool textures_loaded{false};
     bool async_custom_loading{true};
     bool skip_mipmap{false};
