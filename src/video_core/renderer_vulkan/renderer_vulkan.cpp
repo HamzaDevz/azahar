@@ -130,7 +130,8 @@ RendererVulkan::RendererVulkan(Core::System& system, Pica::PicaCore& pica_,
     BuildLayouts();
     BuildPipelines();
     CreateScreenTextures();
-    if (secondary_window) {
+    // Android may have destroyed the surface of the second display, it is then created later
+    if (secondary_window && secondary_window->GetWindowInfo().render_surface) {
         secondary_present_window_ptr = std::make_unique<PresentWindow>(
             *secondary_window, instance, scheduler, IsLowRefreshRate());
     }
@@ -1152,7 +1153,8 @@ void RendererVulkan::SwapBuffers() {
 #endif
 
 #ifdef ANDROID
-    if (secondary_window) {
+    if (secondary_window &&
+        (secondary_present_window_ptr || secondary_window->GetWindowInfo().render_surface)) {
         const auto& secondary_layout = secondary_window->GetFramebufferLayout();
         if (!secondary_present_window_ptr) {
             secondary_present_window_ptr = std::make_unique<PresentWindow>(

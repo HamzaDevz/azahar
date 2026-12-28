@@ -247,7 +247,8 @@ static void ResumeExitState(Core::System& system) {
     constexpr u32 resume_slot = exit_slot + 1;
     const auto& states_dir = FileUtil::GetUserPath(FileUtil::UserPath::StatesDir);
     const auto exit_state = fmt::format("{}{:016X}.{:02d}.cst", states_dir, title_id, exit_slot);
-    const auto resume_state = fmt::format("{}{:016X}.{:02d}.cst", states_dir, title_id, resume_slot);
+    const auto resume_state =
+        fmt::format("{}{:016X}.{:02d}.cst", states_dir, title_id, resume_slot);
     if (!FileUtil::Exists(exit_state)) {
         return;
     }
@@ -312,6 +313,13 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
             if (!s_surface) {
                 std::unique_lock<std::recursive_mutex> wait_lock(surface_mutex, std::adopt_lock);
                 surface_cv.wait(wait_lock, [] { return s_surface != nullptr; });
+                wait_lock.release();
+            }
+            // The activity is often created again just after it starts (rotation to landscape), and
+            // the second display gets its surface back a little later than the first one.
+            if (!stop_run && secondary_window && !s_secondary_surface) {
+                std::unique_lock<std::recursive_mutex> wait_lock(surface_mutex, std::adopt_lock);
+                WaitForEmulationSurfaces(wait_lock);
                 wait_lock.release();
             }
         } else {
