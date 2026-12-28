@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -28,6 +29,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
 import org.citra.citra_emu.camera.StillImageCameraHelper.onFilePickerResult
@@ -305,7 +308,9 @@ class EmulationActivity : AppCompatActivity() {
         EmulationLifecycleUtil.removeHook(onShutdown)
         NativeLibrary.playTimeManagerStop()
         isEmulationRunning = false
-        instance = null
+        if (instance === this) {
+            instance = null
+        }
         secondaryDisplayManager.releasePresentation()
         secondaryDisplayManager.releaseVD()
 
@@ -477,7 +482,7 @@ class EmulationActivity : AppCompatActivity() {
     // emulation thread: wait for the file before stopping, at most a few seconds.
     private fun saveExitStateThenCloseGame() {
         if (!NativeLibrary.isRunning()) {
-            EmulationLifecycleUtil.closeGame()
+            Thread({ closeGameThenEndProcess() }, "ExitStateSave").start()
             return
         }
         val before = exitStateTime()
@@ -488,10 +493,34 @@ class EmulationActivity : AppCompatActivity() {
                 Thread.sleep(200)
             }
             Log.info("[EmulationActivity] Exit state saved: ${exitStateTime() != before}")
-            // The process outlives the game: do not leave a player who is gone in the room
+            // Tell the others in the room, or they keep a player who is gone
             NetPlayManager.netPlayLeaveRoom()
-            runOnUiThread { EmulationLifecycleUtil.closeGame() }
+            closeGameThenEndProcess()
         }, "ExitStateSave").start()
+    }
+
+    // Android keeps the process, and its memory, once the activity is gone. End it as soon as the
+    // core has shut down and the activity is destroyed; the state is on disk by then, so a
+    // shutdown that hangs does not hold it back.
+    private fun closeGameThenEndProcess() {
+        val closing = CountDownLatch(1)
+        runOnUiThread {
+            finishAffinity()
+            EmulationLifecycleUtil.closeGame()
+            closing.countDown()
+        }
+        closing.await(5, TimeUnit.SECONDS)
+        emulationThread?.join(10_000)
+        val deadline = SystemClock.uptimeMillis() + 3_000
+        while (SystemClock.uptimeMillis() < deadline && instance === this) {
+            Thread.sleep(50)
+        }
+        // Another game was launched meanwhile, and it runs in this process
+        if (instance != null && instance !== this) {
+            return
+        }
+        Log.info("[EmulationActivity] Game closed, ending the process")
+        Process.killProcess(Process.myPid())
     }
 
     private fun exitStateTime() = NativeLibrary.getSavestateInfo()
@@ -547,7 +576,12 @@ class EmulationActivity : AppCompatActivity() {
         }
 
     companion object {
+        @Volatile
         private var instance: EmulationActivity? = null
+
+        // Runs the core, across the re-creations of the activity
+        @Volatile
+        var emulationThread: Thread? = null
         var processGame: Game? = null
         fun isRunning(): Boolean = instance?.isEmulationRunning ?: false
     }

@@ -1801,10 +1801,10 @@ class EmulationFragment :
             when (state) {
                 State.STOPPED -> {
                     TurboHelper.setTurboEnabled(false, false)
-                    Thread({
+                    EmulationActivity.emulationThread = Thread({
                         Log.debug("[EmulationFragment] Starting emulation thread.")
                         NativeLibrary.run(gamePath)
-                    }, "NativeEmulation").start()
+                    }, "NativeEmulation").apply { start() }
                 }
 
                 State.PAUSED -> {
