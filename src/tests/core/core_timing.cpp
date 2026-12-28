@@ -6,7 +6,9 @@
 
 #include <array>
 #include <bitset>
+#include <sstream>
 #include <string>
+#include "common/archives.h"
 #include "common/file_util.h"
 #include "core/core.h"
 #include "core/core_timing.h"
@@ -194,6 +196,24 @@ TEST_CASE("CoreTiming[ChainScheduling]", "[core]") {
     timing.GetTimer(0)->SetNextSlice(); // cb_rs
     REQUIRE(0 == reschedules);
     REQUIRE(MAX_SLICE_LENGTH == timing.GetTimer(0)->GetDowncount());
+}
+
+TEST_CASE("CoreTiming[ClockSpeedAfterLoad]", "[core]") {
+    std::stringstream state;
+    {
+        const Core::Timing saved(2, 100);
+        oarchive{state} & saved;
+    }
+
+    Core::Timing timing(2, 200);
+    iarchive{state} & timing;
+
+    for (std::size_t core = 0; core < 2; ++core) {
+        const auto timer = timing.GetTimer(core);
+        const s64 downcount = timer->GetDowncount();
+        timer->AddTicks(1000);
+        REQUIRE(downcount - 500 == timer->GetDowncount());
+    }
 }
 
 // TODO: Add tests for multiple timers

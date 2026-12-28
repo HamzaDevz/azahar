@@ -308,9 +308,14 @@ private:
     template <class Archive>
     void serialize(Archive& ar, const unsigned int file_version) {
         // event_types set during initialization of other things
+        // The clock speed is a setting, the timers of a state do not hold it.
+        const double cpu_clock_scale = timers.empty() ? 1.0 : timers.front()->cpu_clock_scale;
         ar & timers;
         ar & current_timer;
         if (Archive::is_loading::value) {
+            for (auto& timer : timers) {
+                timer->cpu_clock_scale = cpu_clock_scale;
+            }
             event_queue_locked = true;
         }
     }
