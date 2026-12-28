@@ -524,10 +524,9 @@ void NWM_UDS::HandleAuthenticationFrame(const Network::WifiPacket& packet) {
                           static_cast<u32>(connection_status.status));
                 return;
             }
-            if (node_map.find(packet.transmitter_address) != node_map.end()) {
-                LOG_ERROR(Service_NWM, "Connection sequence aborted, because there is already a "
-                                       "connected client with that MAC-Adress");
-                return;
+            if (node_map.contains(packet.transmitter_address)) {
+                LOG_INFO(Service_NWM, "A client connects again, its old connection is lost");
+                RemoveClient(packet.transmitter_address);
             }
 
             if (connection_status.max_nodes == connection_status.total_nodes) {
@@ -562,11 +561,15 @@ void NWM_UDS::HandleDeauthenticationFrame(const Network::WifiPacket& packet) {
         return;
     }
 
-    Node node = node_map[packet.transmitter_address];
-    node_map.erase(packet.transmitter_address);
+    RemoveClient(packet.transmitter_address);
+}
+
+void NWM_UDS::RemoveClient(MacAddress address) {
+    Node node = node_map[address];
+    node_map.erase(address);
 
     if (!node.connected) {
-        LOG_DEBUG(Service_NWM, "Received DeauthenticationFrame from a not connected MAC Address");
+        LOG_DEBUG(Service_NWM, "The removed client was not connected yet");
         return;
     }
 
@@ -589,6 +592,28 @@ void NWM_UDS::HandleDeauthenticationFrame(const Network::WifiPacket& packet) {
     }
     node_it->Reset();
     SignalEventAsync(connection_status_event);
+}
+
+void NWM_UDS::RemoveClientsGoneFromRoom() {
+    auto room_member = Network::GetRoomMember().lock();
+    std::scoped_lock lock{connection_status_mutex};
+    if (!room_member || connection_status.status != NetworkStatus::ConnectedAsHost) {
+        return;
+    }
+
+    const auto& members = room_member->GetMemberInformation();
+    std::vector<MacAddress> gone;
+    for (const auto& [address, node] : node_map) {
+        if (std::none_of(members.begin(), members.end(), [&address](const auto& member) {
+                return member.mac_address == address;
+            })) {
+            gone.push_back(address);
+        }
+    }
+    for (const auto& address : gone) {
+        LOG_INFO(Service_NWM, "A client left the room without leaving the network");
+        RemoveClient(address);
+    }
 }
 
 void NWM_UDS::HandleDataFrame(const Network::WifiPacket& packet) {
@@ -1792,14 +1817,18 @@ NWM_UDS::NWM_UDS(Core::System& system) : ServiceFramework("nwm::UDS"), system(sy
     if (auto room_member = Network::GetRoomMember().lock()) {
         wifi_packet_received = room_member->BindOnWifiPacketReceived(
             [this](const Network::WifiPacket& packet) { OnWifiPacketReceived(packet); });
+        room_information_changed = room_member->BindOnRoomInformationChanged(
+            [this](const Network::RoomInformation&) { RemoveClientsGoneFromRoom(); });
     } else {
         LOG_ERROR(Service_NWM, "Network isn't initalized");
     }
 }
 
 NWM_UDS::~NWM_UDS() {
-    if (auto room_member = Network::GetRoomMember().lock())
+    if (auto room_member = Network::GetRoomMember().lock()) {
         room_member->Unbind(wifi_packet_received);
+        room_member->Unbind(room_information_changed);
+    }
 
     system.CoreTiming().UnscheduleEvent(beacon_broadcast_event, 0);
 }

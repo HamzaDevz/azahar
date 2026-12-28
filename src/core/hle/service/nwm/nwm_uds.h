@@ -164,7 +164,8 @@ public:
     /// Whether the game is in a local wireless network, or connecting to one.
     bool IsInNetwork();
 
-    /// Tells the game that the network of the state just loaded is gone, as after a lost connection.
+    /// Tells the game that the network of the state just loaded is gone, as after a lost
+    /// connection.
     void OnStateLoaded();
 
 private:
@@ -566,6 +567,12 @@ private:
     /// Handles the deauthentication frames sent from clients to hosts, when they leave a session
     void HandleDeauthenticationFrame(const Network::WifiPacket& packet);
 
+    /// Removes a client from the network that we host, connection_status_mutex being held
+    void RemoveClient(MacAddress address);
+
+    /// Removes the clients which left the room without a deauthentication frame, as in a crash
+    void RemoveClientsGoneFromRoom();
+
     void HandleDataFrame(const Network::WifiPacket& packet);
 
     /// Callback to parse and handle a received wifi packet.
@@ -648,6 +655,9 @@ private:
 
     // Callback identifier for the OnWifiPacketReceived event.
     Network::RoomMember::CallbackHandle<Network::WifiPacket> wifi_packet_received;
+
+    // Callback identifier for the RemoveClientsGoneFromRoom event.
+    Network::RoomMember::CallbackHandle<Network::RoomInformation> room_information_changed;
 
     // Mutex to synchronize access to the connection status between the emulation thread and the
     // network thread.
