@@ -129,6 +129,15 @@ if ("x86_64" IN_LIST ARCHITECTURE OR "arm64" IN_LIST ARCHITECTURE)
         set(DYNARMIC_FRONTENDS "A32" CACHE STRING "")
         set(DYNARMIC_USE_PRECOMPILED_HEADERS ${CITRA_USE_PRECOMPILED_HEADERS} CACHE BOOL "")
         add_subdirectory(dynarmic EXCLUDE_FROM_ALL)
+        # A game that enters a new area has hundreds of blocks to compile within a few frames.
+        # The JIT is made of small functions spread over many files, so it needs them inlined.
+        set_target_properties(dynarmic PROPERTIES
+            CXX_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN ON
+        )
+        if (ENABLE_LTO)
+            set_target_properties(dynarmic PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
+        endif()
     endif()
 endif()
 
