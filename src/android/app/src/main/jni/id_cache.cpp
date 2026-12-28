@@ -202,7 +202,7 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved) {
     s_add_netplay_message = env->GetStaticMethodID(s_native_library_class, "addNetPlayMessage",
                                                    "(ILjava/lang/String;)V");
     s_on_player_search =
-        env->GetStaticMethodID(s_native_library_class, "onPlayerSearch", "(Z)V");
+        env->GetStaticMethodID(s_native_library_class, "onPlayerSearch", "()V");
     s_clear_chat = env->GetStaticMethodID(s_native_library_class, "clearChat", "()V");
 
     env->DeleteLocalRef(native_library_class);

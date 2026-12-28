@@ -464,17 +464,17 @@ public:
     }
 
     /**
-     * Registers what to do when the game looks for other players: on the servers of Nintendo
-     * (true) or around the console with the local wireless (false). Called on the emulation
-     * thread, several times for one search.
+     * Registers what to do when the game connects to the servers of Nintendo. Called on the
+     * emulation thread, several times for one search. A search with the local wireless does not
+     * count: some games look around them all the time, even in the middle of a solo game.
      */
-    void RegisterPlayerSearch(const std::function<void(bool)>& func) {
+    void RegisterPlayerSearch(const std::function<void()>& func) {
         player_search = func;
     }
 
-    void NotifyPlayerSearch(bool nintendo_servers) {
+    void NotifyPlayerSearch() {
         if (player_search) {
-            player_search(nintendo_servers);
+            player_search();
         }
     }
 
@@ -631,7 +631,7 @@ private:
 
     Common::Vec3<u8> info_led_color;
     std::function<void()> info_led_color_changed;
-    std::function<void(bool)> player_search;
+    std::function<void()> player_search;
 
     bool debug_next_process;
     int override_gdb_port = -1;

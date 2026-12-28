@@ -382,27 +382,22 @@ class EmulationActivity : AppCompatActivity() {
     }
 
     private var lastPlayerSearch = 0L
-    private var localSearchAnswered = false
     private var searchLobby: LobbyBrowser? = null
 
     /**
-     * The game looks for other players, who can only be found in a room: offers the public rooms,
-     * or joins one once the player has chosen a first one for this game. Called several times for
-     * one search, from the emulation thread.
+     * The game connects to the servers of Nintendo, which are closed: offers the public rooms, or
+     * joins one once the player has chosen a first one for this game. Called several times for one
+     * search, from the emulation thread.
      */
-    fun onPlayerSearch(nintendoServers: Boolean) {
+    fun onPlayerSearch() {
         val now = SystemClock.elapsedRealtime()
         val sameSearch = now - lastPlayerSearch < SAME_SEARCH_MS
         lastPlayerSearch = now
         if (sameSearch) return
-        // Some games look around them all the time: the list opens once only for them
-        if (!nintendoServers && localSearchAnswered && !NetPlayManager.autoJoin) return
-        val joined = NetPlayManager.netPlayIsJoined()
-        if (joined && !nintendoServers) return
 
         runOnUiThread {
             if (isFinishing || isDestroyed || searchLobby?.isShowing == true) return@runOnUiThread
-            if (joined) {
+            if (NetPlayManager.netPlayIsJoined()) {
                 Toast.makeText(this, R.string.multiplayer_choose_local, Toast.LENGTH_LONG).show()
                 return@runOnUiThread
             }
@@ -410,14 +405,8 @@ class EmulationActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.username_invalid, Toast.LENGTH_LONG).show()
                 return@runOnUiThread
             }
-            if (!nintendoServers) localSearchAnswered = true
-            val hint = if (nintendoServers) {
-                R.string.multiplayer_servers_closed
-            } else {
-                R.string.multiplayer_search_needs_room
-            }
             if (!NetPlayManager.autoJoin) {
-                showSearchLobby(hint)
+                showSearchLobby()
                 return@runOnUiThread
             }
             Toast.makeText(this, R.string.multiplayer_room_joining, Toast.LENGTH_SHORT).show()
@@ -425,24 +414,25 @@ class EmulationActivity : AppCompatActivity() {
                 when {
                     isFinishing || isDestroyed -> {}
 
-                    room == null -> showSearchLobby(hint)
+                    room == null -> showSearchLobby()
 
-                    else -> {
-                        val text = if (nintendoServers) {
-                            getString(R.string.multiplayer_choose_local)
-                        } else {
-                            getString(R.string.multiplayer_room_title, room.name)
-                        }
-                        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
-                    }
+                    else -> Toast.makeText(
+                        this,
+                        R.string.multiplayer_choose_local,
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
     }
 
-    private fun showSearchLobby(hint: Int) {
+    private fun showSearchLobby() {
         if (searchLobby?.isShowing == true || NetPlayManager.netPlayIsJoined()) return
-        searchLobby = LobbyBrowser(this, getString(hint)).also { it.show() }
+        searchLobby = LobbyBrowser(this, getString(R.string.multiplayer_servers_closed)).also {
+            // The list takes the keys of the game: Select+Start must still leave it
+            it.setOnKeyListener { _, _, event -> handleExitCombo(event) || isExitKey(event) }
+            it.show()
+        }
     }
 
     fun addNetPlayMessages(type: Int, msg: String) {
@@ -539,9 +529,13 @@ class EmulationActivity : AppCompatActivity() {
         }
         Log.info("[EmulationActivity] Select+Start: leaving the game")
         exitingToFrontend = true
+        searchLobby?.dismiss()
         saveExitStateThenCloseGame()
         return true
     }
+
+    private fun isExitKey(event: KeyEvent) = event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT ||
+        event.keyCode == KeyEvent.KEYCODE_BUTTON_START
 
     // The native side loads this state at the next boot of the same game. The save runs on the
     // emulation thread: wait for the file before stopping, at most a few seconds.

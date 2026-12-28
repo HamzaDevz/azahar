@@ -724,8 +724,6 @@ void NWM_UDS::RecvBeaconBroadcastData(Kernel::HLERequestContext& ctx) {
     Kernel::MappedBuffer& out_buffer = rp.PopMappedBuffer();
     ASSERT(out_buffer.GetSize() == out_buffer_size);
 
-    system.NotifyPlayerSearch(false);
-
     std::size_t cur_buffer_size = sizeof(BeaconDataReplyHeader);
 
     auto beacons = GetReceivedBeacons(mac_address);

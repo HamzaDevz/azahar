@@ -735,8 +735,8 @@ object NativeLibrary {
 
     @Keep
     @JvmStatic
-    fun onPlayerSearch(nintendoServers: Boolean) {
-        sEmulationActivity.get()?.onPlayerSearch(nintendoServers)
+    fun onPlayerSearch() {
+        sEmulationActivity.get()?.onPlayerSearch()
     }
 
     @Keep

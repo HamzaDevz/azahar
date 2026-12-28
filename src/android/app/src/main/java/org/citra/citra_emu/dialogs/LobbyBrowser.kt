@@ -197,6 +197,14 @@ class LobbyBrowser(context: Context, private val searchHint: String? = null) :
                 }
 
                 itemView.setOnClickListener { onRoomSelected(room) }
+                // The filled card shows nothing by itself, and a gamepad has no other cursor
+                itemView.setOnFocusChangeListener { _, focused ->
+                    binding.root.strokeWidth = if (focused) {
+                        (3 * context.resources.displayMetrics.density).toInt()
+                    } else {
+                        0
+                    }
+                }
             }
         }
 

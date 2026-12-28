@@ -1123,7 +1123,6 @@
     <string name="multiplayer_ban">Ban User</string>
     <string name="multiplayer_room_browser">Public Rooms</string>
     <string name="multiplayer_servers_closed">The online servers of Nintendo are closed. Join a room here, then choose local multiplayer in the game.</string>
-    <string name="multiplayer_search_needs_room">The game looks for players around you. Join a room here to find some.</string>
     <string name="multiplayer_choose_local">Room joined: choose local multiplayer in the game</string>
     <string name="multiplayer_no_rooms_found">No public rooms found</string>
     <string name="multiplayer_password_required">Password Required</string>
