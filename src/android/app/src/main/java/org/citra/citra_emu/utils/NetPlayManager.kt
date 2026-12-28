@@ -19,6 +19,7 @@ import android.widget.Toast
 import androidx.preference.PreferenceManager
 import java.net.Inet4Address
 import org.citra.citra_emu.CitraApplication
+import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
 import org.citra.citra_emu.dialogs.ChatMessage
 
@@ -114,7 +115,13 @@ object NetPlayManager {
             }
         }
 
-        return rooms.values.toList()
+        // The rooms of the running game first, then the ones to join with the most players.
+        val titleId = NativeLibrary.getRunningTitleId()
+        return rooms.values.sortedWith(
+            compareByDescending<RoomInfo> { titleId != 0L && it.preferredGameId == titleId }
+                .thenBy { it.members.size >= it.maxPlayers }
+                .thenByDescending { it.members.size }
+        )
     }
 
     fun refreshRoomListAsync(callback: (List<RoomInfo>) -> Unit) {
