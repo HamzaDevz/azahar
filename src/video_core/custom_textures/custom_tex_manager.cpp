@@ -26,9 +26,11 @@ namespace {
 MICROPROFILE_DEFINE(CustomTexManager_TickFrame, "CustomTexManager", "TickFrame",
                     MP_RGB(54, 16, 32));
 
-constexpr std::size_t MAX_UPLOADS_PER_TICK = 8;
-
 using namespace Common::Literals;
+
+constexpr std::size_t MAX_UPLOADS_PER_TICK = 8;
+// Eight large textures take most of a frame to copy, so stop earlier when they are heavy
+constexpr std::size_t MAX_UPLOAD_SIZE_PER_TICK = 4_MiB;
 
 bool IsPow2(u32 value) {
     return value != 0 && (value & (value - 1)) == 0;
@@ -89,13 +91,16 @@ void CustomTexManager::TickFrame() {
         return;
     }
     std::size_t num_uploads = 0;
+    std::size_t upload_size = 0;
     for (auto it = async_uploads.begin(); it != async_uploads.end();) {
-        if (num_uploads >= MAX_UPLOADS_PER_TICK) {
+        if (num_uploads >= MAX_UPLOADS_PER_TICK || upload_size >= MAX_UPLOAD_SIZE_PER_TICK) {
             return;
         }
         switch (it->material->state) {
         case DecodeState::Decoded:
-            it->func();
+            if (it->func()) {
+                upload_size += it->material->size;
+            }
             num_uploads++;
             [[fallthrough]];
         case DecodeState::Failed:
