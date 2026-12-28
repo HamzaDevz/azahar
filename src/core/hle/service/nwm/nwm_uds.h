@@ -161,6 +161,12 @@ public:
 
     class ThreadCallback;
 
+    /// Whether the game is in a local wireless network, or connecting to one.
+    bool IsInNetwork();
+
+    /// Tells the game that the network of the state just loaded is gone, as after a lost connection.
+    void OnStateLoaded();
+
 private:
     Core::System& system;
 
@@ -577,6 +583,9 @@ private:
     // Connection status of this 3DS.
     ConnectionStatus connection_status{};
 
+    // Events of the channels bound when the state just loaded was saved.
+    std::vector<std::shared_ptr<Kernel::Event>> lost_channel_events;
+
     std::atomic<bool> initialized{false};
 
     /* Node information about the current network.
@@ -664,5 +673,6 @@ private:
 } // namespace Service::NWM
 
 SERVICE_CONSTRUCT(Service::NWM::NWM_UDS)
+BOOST_CLASS_VERSION(Service::NWM::NWM_UDS, 1)
 BOOST_CLASS_EXPORT_KEY(Service::NWM::NWM_UDS)
 BOOST_CLASS_EXPORT_KEY(Service::NWM::NWM_UDS::ThreadCallback)

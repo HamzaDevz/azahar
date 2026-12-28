@@ -12,6 +12,7 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -32,6 +33,8 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
     private lateinit var binding: DialogLobbyBrowserBinding
     private lateinit var adapter: LobbyRoomAdapter
     private val handler = Handler(Looper.getMainLooper())
+    private var joining = false
+    private var publicRooms: List<NetPlayManager.RoomInfo> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,7 +89,6 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
 
         binding.clearButton.setOnClickListener {
             binding.searchText.setText("")
-            adapter.updateRooms(NetPlayManager.getPublicRooms())
         }
     }
 
@@ -95,7 +97,7 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
             binding.emptyView.visibility = if (rooms.isEmpty()) View.VISIBLE else View.GONE
             binding.roomList.visibility = if (rooms.isEmpty()) View.GONE else View.VISIBLE
             binding.appbar.visibility = if (rooms.isEmpty()) View.GONE else View.VISIBLE
-            adapter.updateRooms(rooms)
+            publicRooms = rooms
             adapter.filterAndSearch()
             binding.refreshButton.isEnabled = true
             binding.progressBar.visibility = View.GONE
@@ -123,13 +125,21 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
     }
 
     private fun joinRoom(room: NetPlayManager.RoomInfo, password: String) {
+        if (joining) return
+        joining = true
+        binding.progressBar.visibility = View.VISIBLE
+        Toast.makeText(context, R.string.multiplayer_room_joining, Toast.LENGTH_SHORT).show()
         val username = NetPlayManager.getUsername()
 
         Thread {
             val result = NetPlayManager.netPlayJoinRoom(room.ip, room.port, username, password)
 
             handler.post {
-                if (result == 0) {
+                joining = false
+                binding.progressBar.visibility = View.GONE
+                if (result != 0) {
+                    NetPlayManager.showJoinError(result)
+                } else if (isShowing) {
                     dismiss()
                     NetPlayDialog(context).show()
                 }
@@ -155,10 +165,17 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
 
                 binding.lockIcon.visibility = if (room.hasPassword) View.VISIBLE else View.GONE
 
-                if (room.preferredGameName.isNotEmpty() && room.preferredGameId != 0L) {
-                    binding.gameName.text = room.preferredGameName
+                // What the members play, which may not be the game the room was made for
+                val games = room.members.map { it.gameName }.filter { it.isNotEmpty() }.distinct()
+                val game = when {
+                    games.isNotEmpty() -> games.joinToString(" / ")
+                    room.preferredGameName.isNotEmpty() -> room.preferredGameName
+                    else -> context.getString(R.string.multiplayer_no_game_info)
+                }
+                binding.gameName.text = if (room.members.isEmpty()) {
+                    game
                 } else {
-                    binding.gameName.text = context.getString(R.string.multiplayer_no_game_info)
+                    "$game : ${room.members.joinToString(", ") { it.nickname }}"
                 }
 
                 itemView.setOnClickListener { onRoomSelected(room) }
@@ -190,11 +207,11 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
             if (binding.searchText.text.toString()
                     .isEmpty() && binding.chipGroup.checkedChipId == View.NO_ID
             ) {
-                adapter.updateRooms(NetPlayManager.getPublicRooms())
+                adapter.updateRooms(publicRooms)
                 return
             }
 
-            val baseList = NetPlayManager.getPublicRooms()
+            val baseList = publicRooms
             val filteredList: List<NetPlayManager.RoomInfo> =
                 when (binding.chipGroup.checkedChipId) {
                     R.id.chip_hide_full -> {
@@ -220,9 +237,16 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
             val searchTerm = binding.searchText.text.toString().lowercase(Locale.getDefault())
             val searchAlgorithm = if (searchTerm.length > 1) Jaccard(2) else JaroWinkler()
             val sortedList: List<NetPlayManager.RoomInfo> = filteredList.mapNotNull { room ->
-                val roomName = room.name.lowercase(Locale.getDefault())
-
-                val score = searchAlgorithm.similarity(roomName, searchTerm)
+                val names = listOf(room.name, room.preferredGameName) +
+                    room.members.flatMap { listOf(it.nickname, it.gameName) }
+                val score = names.maxOf {
+                    val name = it.lowercase(Locale.getDefault())
+                    if (name.contains(searchTerm)) {
+                        1.0
+                    } else {
+                        searchAlgorithm.similarity(name, searchTerm)
+                    }
+                }
                 if (score > 0.03) {
                     ScoreItem(score, room)
                 } else {

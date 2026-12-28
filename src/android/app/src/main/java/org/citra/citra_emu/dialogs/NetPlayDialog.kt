@@ -218,7 +218,7 @@ class NetPlayDialog(context: Context) : BottomSheetDialog(context) {
         fun loadMultiplayerMenu() {
             val infos = NetPlayManager.netPlayRoomInfo()
             if (infos.isNotEmpty()) {
-                val roomInfo = infos[0].split("|")
+                val roomInfo = infos[0].split(NetPlayManager.FIELD_SEPARATOR)
                 netPlayItems.add(
                     NetPlayItems(
                         NetPlayItems.MULTIPLAYER_ROOM_TEXT,
@@ -423,13 +423,13 @@ class NetPlayDialog(context: Context) : BottomSheetDialog(context) {
                 return@setOnClickListener
             }
 
-            if (ipAddress.length < 7 || username.length < 5) {
+            if (ipAddress.length < 7) {
                 Toast.makeText(activity, R.string.multiplayer_input_invalid, Toast.LENGTH_LONG)
                     .show()
                 binding.btnConfirm.isEnabled = true
                 binding.btnConfirm.text = activity.getString(R.string.original_button_text)
             } else {
-                Handler(Looper.getMainLooper()).post {
+                Thread {
                     val result = if (isCreateRoom) {
                         NetPlayManager.netPlayCreateRoom(
                             ipAddress,
@@ -445,29 +445,28 @@ class NetPlayDialog(context: Context) : BottomSheetDialog(context) {
                         NetPlayManager.netPlayJoinRoom(ipAddress, port, username, password)
                     }
 
-                    if (result == 0) {
-                        NetPlayManager.setRoomPort(activity, portStr)
-                        if (!isCreateRoom) NetPlayManager.setRoomAddress(activity, ipAddress)
-                        Toast.makeText(
-                            CitraApplication.appContext,
-                            if (isCreateRoom) {
-                                R.string.multiplayer_create_room_success
-                            } else {
-                                R.string.multiplayer_join_room_success
-                            },
-                            Toast.LENGTH_LONG
-                        ).show()
-                        dialog.dismiss()
-                    } else {
-                        Toast.makeText(
-                            activity,
-                            R.string.multiplayer_could_not_connect,
-                            Toast.LENGTH_LONG
-                        ).show()
-                        binding.btnConfirm.isEnabled = true
-                        binding.btnConfirm.text = activity.getString(R.string.original_button_text)
+                    Handler(Looper.getMainLooper()).post {
+                        if (result == 0) {
+                            NetPlayManager.setRoomPort(activity, portStr)
+                            if (!isCreateRoom) NetPlayManager.setRoomAddress(activity, ipAddress)
+                            Toast.makeText(
+                                CitraApplication.appContext,
+                                if (isCreateRoom) {
+                                    R.string.multiplayer_create_room_success
+                                } else {
+                                    R.string.multiplayer_join_room_success
+                                },
+                                Toast.LENGTH_LONG
+                            ).show()
+                            dialog.dismiss()
+                        } else {
+                            NetPlayManager.showJoinError(result)
+                            binding.btnConfirm.isEnabled = true
+                            binding.btnConfirm.text =
+                                activity.getString(R.string.original_button_text)
+                        }
                     }
-                }
+                }.start()
             }
         }
 

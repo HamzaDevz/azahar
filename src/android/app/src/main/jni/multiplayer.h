@@ -7,6 +7,7 @@
 // Refer to the misc/licenses/gplv2.txt file included.
 
 #pragma once
+#include <atomic>
 #include <string>
 #include <vector>
 #include <common/common_types.h>
@@ -107,4 +108,11 @@ private:
     Core::System& system;
     static std::unique_ptr<Network::VerifyUser::Backend> CreateVerifyBackend(bool use_validation);
     std::weak_ptr<Network::AnnounceMultiplayerSession> announce_multiplayer_session;
+
+    /// Joins a room and waits for its answer. The player has been told of the error, if any.
+    NetPlayStatus JoinRoom(Network::RoomMember& member, const std::string& ipaddress, int port,
+                           const std::string& username, const std::string& password);
+
+    /// Last error of the room member, set on its thread.
+    std::atomic<NetPlayStatus> join_error{NetPlayStatus::NO_ERROR};
 };

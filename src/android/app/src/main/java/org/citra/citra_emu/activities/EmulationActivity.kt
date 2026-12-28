@@ -488,6 +488,8 @@ class EmulationActivity : AppCompatActivity() {
                 Thread.sleep(200)
             }
             Log.info("[EmulationActivity] Exit state saved: ${exitStateTime() != before}")
+            // The process outlives the game: do not leave a player who is gone in the room
+            NetPlayManager.netPlayLeaveRoom()
             runOnUiThread { EmulationLifecycleUtil.closeGame() }
         }, "ExitStateSave").start()
     }

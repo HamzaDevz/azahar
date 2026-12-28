@@ -4,8 +4,11 @@
 
 #include <algorithm>
 #include <cstring>
+#include <boost/serialization/binary_object.hpp>
 #include <boost/serialization/list.hpp>
 #include <boost/serialization/map.hpp>
+#include <boost/serialization/shared_ptr.hpp>
+#include <boost/serialization/vector.hpp>
 #include <cryptopp/osrng.h>
 #include "common/archives.h"
 #include "common/common_types.h"
@@ -33,13 +36,63 @@ SERVICE_CONSTRUCT_IMPL(Service::NWM::NWM_UDS)
 namespace Service::NWM {
 
 template <class Archive>
-void NWM_UDS::serialize(Archive& ar, const unsigned int) {
+void NWM_UDS::serialize(Archive& ar, const unsigned int file_version) {
     DEBUG_SERIALIZATION_POINT;
     ar& boost::serialization::base_object<Kernel::SessionRequestHandler>(*this);
     ar & node_map;
     ar & connection_event;
     ar & received_beacons;
+    if (file_version > 0) {
+        std::scoped_lock lock(connection_status_mutex);
+        bool is_initialized = initialized;
+        ar & is_initialized;
+        initialized = is_initialized;
+        ar & connection_status_event;
+        ar & recv_buffer_memory;
+        ar& boost::serialization::make_binary_object(&current_node, sizeof(current_node));
+        ar& boost::serialization::make_binary_object(&connection_status, sizeof(connection_status));
+        // The channels go with the network, but the game still waits for their events
+        std::vector<std::shared_ptr<Kernel::Event>> channel_events;
+        for (const auto& [id, channel] : channel_data) {
+            channel_events.push_back(channel.event);
+        }
+        ar & channel_events;
+        if (Archive::is_loading::value) {
+            lost_channel_events = std::move(channel_events);
+        }
+    }
     // wifi_packet_received set in constructor
+}
+
+bool NWM_UDS::IsInNetwork() {
+    std::scoped_lock lock(connection_status_mutex);
+    return connection_status.status == NetworkStatus::Connecting ||
+           connection_status.status == NetworkStatus::ConnectedAsHost ||
+           connection_status.status == NetworkStatus::ConnectedAsClient ||
+           connection_status.status == NetworkStatus::ConnectedAsSpectator;
+}
+
+void NWM_UDS::OnStateLoaded() {
+    std::scoped_lock lock(connection_status_mutex);
+    const bool connection_lost = IsInNetwork();
+    const u16_le network_node_id = connection_status.network_node_id;
+    connection_status = {};
+    connection_status.status = NetworkStatus::NotConnected;
+    if (connection_lost) {
+        LOG_INFO(Service_NWM, "The state was saved in a network, which is lost");
+        connection_status.status_change_reason = NetworkStatusChangeReason::ConnectionLost;
+        connection_status.network_node_id = network_node_id;
+        node_map.clear();
+        SignalEventAsync(connection_status_event);
+    }
+    if (initialized) {
+        node_info.clear();
+        node_info.push_back(current_node);
+    }
+    for (const auto& event : lost_channel_events) {
+        SignalEventAsync(event);
+    }
+    lost_channel_events.clear();
 }
 
 namespace ErrCodes {
@@ -695,6 +748,9 @@ void NWM_UDS::RecvBeaconBroadcastData(Kernel::HLERequestContext& ctx) {
 ResultVal<std::shared_ptr<Kernel::Event>> NWM_UDS::Initialize(
     u32 sharedmem_size, const NodeInfo& node, u16 version,
     std::shared_ptr<Kernel::SharedMemory> sharedmem) {
+
+    // The room gives its own address when the game was already running before joining it
+    system.Kernel().GetSharedPageHandler().SetMacAddress(GetMacAddress());
 
     current_node = node;
     initialized = true;

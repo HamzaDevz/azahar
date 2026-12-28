@@ -77,6 +77,8 @@ object NetPlayManager {
     private var messageListener: ((Int, String) -> Unit)? = null
     private var adapterRefreshListener: ((Int, String) -> Unit)? = null
 
+    const val FIELD_SEPARATOR = '\u001F'
+
     private val usernameRegex = Regex("^[a-zA-Z0-9._\\- ]{4,20}$")
 
     fun setOnMessageReceivedListener(listener: (Int, String) -> Unit) {
@@ -85,40 +87,46 @@ object NetPlayManager {
 
     fun getPublicRooms(): List<RoomInfo> {
         val roomData = netPlayGetPublicRooms()
-        val rooms = mutableMapOf<String, RoomInfo>()
+        val rooms = mutableListOf<RoomInfo>()
 
+        // Each room is followed by its members
         for (data in roomData) {
-            val parts = data.split("|")
+            val parts = data.split(FIELD_SEPARATOR)
 
-            if (parts[0] == "MEMBER" && parts.size >= 6) {
-                val roomName = parts[1]
+            if (parts[0] == "MEMBER" && parts.size >= 5) {
                 val member = RoomMember(
-                    username = parts[2],
-                    nickname = parts[3],
-                    gameId = parts[4].toLongOrNull() ?: 0L,
-                    gameName = parts[5]
+                    username = parts[1],
+                    nickname = parts[2],
+                    gameId = parts[3].toLongOrNull() ?: 0L,
+                    gameName = parts[4]
                 )
-                rooms[roomName]?.members?.add(member)
-            } else if (parts.size >= 9) {
+                rooms.lastOrNull()?.members?.add(member)
+            } else if (parts[0] == "ROOM" && parts.size >= 10) {
                 val roomInfo = RoomInfo(
-                    name = parts[0],
-                    hasPassword = parts[1] == "1",
-                    maxPlayers = parts[2].toIntOrNull() ?: 0,
-                    ip = parts[3],
-                    port = parts[4].toIntOrNull() ?: 0,
-                    description = parts[5],
-                    owner = parts[6],
-                    preferredGameId = parts[7].toLongOrNull() ?: 0L,
-                    preferredGameName = parts[8]
+                    name = parts[1],
+                    hasPassword = parts[2] == "1",
+                    maxPlayers = parts[3].toIntOrNull() ?: 0,
+                    ip = parts[4],
+                    port = parts[5].toIntOrNull() ?: 0,
+                    description = parts[6],
+                    owner = parts[7],
+                    preferredGameId = parts[8].toLongOrNull() ?: 0L,
+                    preferredGameName = parts[9]
                 )
-                rooms[roomInfo.name] = roomInfo
+                rooms.add(roomInfo)
             }
         }
 
-        // The rooms of the running game first, then the ones to join with the most players.
+        // The rooms where the running game is played first, then the ones made for it, then the
+        // ones to join with the most players.
         val titleId = NativeLibrary.getRunningTitleId()
-        return rooms.values.sortedWith(
-            compareByDescending<RoomInfo> { titleId != 0L && it.preferredGameId == titleId }
+        return rooms.sortedWith(
+            compareByDescending<RoomInfo> { room ->
+                titleId != 0L && !room.hasPassword && room.members.size < room.maxPlayers &&
+                    room.members.any { it.gameId == titleId }
+            }
+                .thenByDescending { titleId != 0L && it.preferredGameId == titleId }
+                .thenBy { it.hasPassword }
                 .thenBy { it.members.size >= it.maxPlayers }
                 .thenByDescending { it.members.size }
         )
@@ -225,6 +233,17 @@ object NetPlayManager {
 
         messageListener?.invoke(type, msg)
         adapterRefreshListener?.invoke(type, msg)
+    }
+
+    // The native side already tells why a room refused to let us in.
+    fun showJoinError(status: Int) {
+        if (status == NetPlayStatus.NETWORK_ERROR || status == NetPlayStatus.ALREADY_IN_ROOM ||
+            status == NetPlayStatus.CREATE_ROOM_ERROR
+        ) {
+            val context = CitraApplication.appContext
+            Toast.makeText(context, formatNetPlayStatus(context, status, ""), Toast.LENGTH_LONG)
+                .show()
+        }
     }
 
     private fun formatNetPlayStatus(context: Context, type: Int, msg: String): String =

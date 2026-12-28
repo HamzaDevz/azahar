@@ -18,6 +18,8 @@
 #include "common/zstd_compression.h"
 #include "core/core.h"
 #include "core/hle/kernel/process.h"
+#include "core/hle/service/nwm/nwm_uds.h"
+#include "core/hle/service/sm/sm.h"
 #include "core/loader/loader.h"
 #include "core/memory.h"
 #include "core/movie.h"
@@ -239,7 +241,8 @@ void System::LoadState(u32 slot) {
         }
     }
     auto room_member = Network::GetRoomMember().lock();
-    if (room_member && room_member->IsConnected()) {
+    auto uds = service_manager->GetService<Service::NWM::NWM_UDS>("nwm::UDS");
+    if (room_member && room_member->IsConnected() && uds && uds->IsInNetwork()) {
         throw std::runtime_error("Unable to load while connected to multiplayer");
     }
 

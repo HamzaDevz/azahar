@@ -6,7 +6,9 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <thread>
 #include "common/logging/log.h"
 #include "core/core.h"
@@ -36,6 +38,23 @@ void AndroidMultiplayer::ClearChat() {
     IDCache::GetEnvForThread()->CallStaticVoidMethod(IDCache::GetNativeLibraryClass(),
                                                      IDCache::ClearChat());
 }
+
+namespace {
+// Not in the names given to the rooms and the games, unlike the characters one can type.
+constexpr char FieldSeparator = '\x1F';
+
+std::string JoinFields(const std::vector<std::string>& fields) {
+    std::string row;
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        if (i != 0) {
+            row += FieldSeparator;
+        }
+        std::ranges::copy_if(fields[i], std::back_inserter(row),
+                             [](char c) { return c != FieldSeparator; });
+    }
+    return row;
+}
+} // namespace
 
 bool AndroidMultiplayer::NetworkInit() {
     bool result = Network::Init();
@@ -108,6 +127,7 @@ bool AndroidMultiplayer::NetworkInit() {
                 status = NetPlayStatus::CONSOLE_ID_COLLISION;
                 break;
             }
+            join_error = status;
             AddNetPlayMessage(static_cast<int>(status), msg);
         });
         member->BindOnStatusMessageReceived(
@@ -179,16 +199,8 @@ NetPlayStatus AndroidMultiplayer::NetPlayCreateRoom(const std::string& ipaddress
     // Failsafe timer to avoid joining before creation
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-    member->Join(username, Service::CFG::GetConsoleIdHash(system), ipaddress.c_str(), port, 0,
-                 Network::NoPreferredMac, password);
-
-    // Failsafe timer to avoid joining before creation
-    for (int i = 0; i < 5; i++) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        if (member->GetState() == Network::RoomMember::State::Joined ||
-            member->GetState() == Network::RoomMember::State::Moderator) {
-            return NetPlayStatus::NO_ERROR;
-        }
+    if (JoinRoom(*member, ipaddress, port, username, password) == NetPlayStatus::NO_ERROR) {
+        return NetPlayStatus::NO_ERROR;
     }
 
     // If join failed while room is created, clean up the room
@@ -208,22 +220,33 @@ NetPlayStatus AndroidMultiplayer::NetPlayJoinRoom(const std::string& ipaddress, 
         return NetPlayStatus::ALREADY_IN_ROOM;
     }
 
-    member->Join(username, Service::CFG::GetConsoleIdHash(system), ipaddress.c_str(), port, 0,
-                 Network::NoPreferredMac, password);
+    return JoinRoom(*member, ipaddress, port, username, password);
+}
 
-    // Wait a bit for the connection and join process to complete
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+NetPlayStatus AndroidMultiplayer::JoinRoom(Network::RoomMember& member,
+                                           const std::string& ipaddress, int port,
+                                           const std::string& username,
+                                           const std::string& password) {
+    join_error = NetPlayStatus::NO_ERROR;
+    member.Join(username, Service::CFG::GetConsoleIdHash(system), ipaddress.c_str(),
+                static_cast<u16>(port), 0, Service::CFG::GetConsoleMacAddress(system), password);
 
-    if (member->GetState() == Network::RoomMember::State::Joined ||
-        member->GetState() == Network::RoomMember::State::Moderator) {
-        return NetPlayStatus::NO_ERROR;
+    // The room answers the request later, on the thread of the member
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (member.GetState() == Network::RoomMember::State::Joined ||
+            member.GetState() == Network::RoomMember::State::Moderator) {
+            return NetPlayStatus::NO_ERROR;
+        }
+        if (join_error != NetPlayStatus::NO_ERROR) {
+            return join_error;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
 
-    if (!member->IsConnected()) {
-        return NetPlayStatus::COULD_NOT_CONNECT;
-    }
-
-    return NetPlayStatus::WRONG_PASSWORD;
+    member.Leave();
+    AddNetPlayMessage(static_cast<int>(NetPlayStatus::COULD_NOT_CONNECT), "");
+    return NetPlayStatus::COULD_NOT_CONNECT;
 }
 
 void AndroidMultiplayer::NetPlaySendMessage(const std::string& msg) {
@@ -276,7 +299,8 @@ std::vector<std::string> AndroidMultiplayer::NetPlayRoomInfo() {
         if (!members.empty()) {
             // name and max players
             auto room_info = room->GetRoomInformation();
-            info_list.push_back(room_info.name + "|" + std::to_string(room_info.member_slots));
+            info_list.push_back(
+                JoinFields({room_info.name, std::to_string(room_info.member_slots)}));
             // all members
             for (const auto& member : members) {
                 info_list.push_back(member.nickname);
@@ -337,16 +361,14 @@ std::vector<std::string> AndroidMultiplayer::NetPlayGetPublicRooms() {
     if (auto session = announce_multiplayer_session.lock()) {
         auto rooms = session->GetRoomList();
         for (const auto& room : rooms) {
-            room_list.push_back(room.name + "|" + (room.has_password ? "1" : "0") + "|" +
-                                std::to_string(room.max_player) + "|" + room.ip + "|" +
-                                std::to_string(room.port) + "|" + room.description + "|" +
-                                room.owner + "|" + std::to_string(room.preferred_game_id) + "|" +
-                                room.preferred_game);
+            room_list.push_back(JoinFields(
+                {"ROOM", room.name, room.has_password ? "1" : "0", std::to_string(room.max_player),
+                 room.ip, std::to_string(room.port), room.description, room.owner,
+                 std::to_string(room.preferred_game_id), room.preferred_game}));
 
             for (const auto& member : room.members) {
-                room_list.push_back("MEMBER|" + room.name + "|" + member.username + "|" +
-                                    member.nickname + "|" + std::to_string(member.game_id) + "|" +
-                                    member.game_name);
+                room_list.push_back(JoinFields({"MEMBER", member.username, member.nickname,
+                                                std::to_string(member.game_id), member.game_name}));
             }
         }
     }

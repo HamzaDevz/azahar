@@ -49,6 +49,7 @@
 #include "core/hle/service/gsp/gsp_gpu.h"
 #include "core/hle/service/ir/ir_rst.h"
 #include "core/hle/service/mic/mic_u.h"
+#include "core/hle/service/nwm/nwm_uds.h"
 #include "core/hle/service/plgldr/plgldr.h"
 #include "core/hle/service/service.h"
 #include "core/hle/service/sm/sm.h"
@@ -848,7 +849,8 @@ void System::Shutdown(bool is_deserializing) {
         video_dumper->StopDumping();
     }
 
-    if (auto room_member = Network::GetRoomMember().lock()) {
+    // The same game goes on after a load, and nothing announces it again.
+    if (auto room_member = Network::GetRoomMember().lock(); room_member && !is_deserializing) {
         Network::GameInfo game_info{};
         room_member->SendGameInfo(game_info);
     }
@@ -1059,6 +1061,10 @@ void System::serialize(Archive& ar, const unsigned int file_version) {
         gpu->SetInterruptHandler([gsp](Service::GSP::InterruptId interrupt_id, u64 wait_delay_ns) {
             gsp->SignalInterrupt(interrupt_id, wait_delay_ns);
         });
+
+        if (auto uds = service_manager->GetService<Service::NWM::NWM_UDS>("nwm::UDS")) {
+            uds->OnStateLoaded();
+        }
 
         // Apply per program settings and switch the shader cache to the title running when the
         // savestate was created.
