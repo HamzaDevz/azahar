@@ -66,6 +66,7 @@ class NetPlayDialog(context: Context) : BottomSheetDialog(context) {
                     adapter.loadMultiplayerMenu()
                     btnLeave.setOnClickListener {
                         NetPlayManager.netPlayLeaveRoom()
+                        NetPlayManager.autoJoin = false
                         dismiss()
                     }
                     btnChat.setOnClickListener {

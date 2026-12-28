@@ -735,6 +735,12 @@ object NativeLibrary {
 
     @Keep
     @JvmStatic
+    fun onPlayerSearch(nintendoServers: Boolean) {
+        sEmulationActivity.get()?.onPlayerSearch(nintendoServers)
+    }
+
+    @Keep
+    @JvmStatic
     fun clearChat() {
         NetPlayManager.clearChat()
     }

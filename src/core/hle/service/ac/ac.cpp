@@ -50,6 +50,7 @@ void Module::Interface::ConnectAsync(Kernel::HLERequestContext& ctx) {
         ac->connect_event->Signal();
         ac->ac_connected = true;
     }
+    ac->system.NotifyPlayerSearch(true);
 
     IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
     rb.Push(ResultSuccess);

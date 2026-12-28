@@ -463,6 +463,21 @@ public:
         info_led_color_changed = func;
     }
 
+    /**
+     * Registers what to do when the game looks for other players: on the servers of Nintendo
+     * (true) or around the console with the local wireless (false). Called on the emulation
+     * thread, several times for one search.
+     */
+    void RegisterPlayerSearch(const std::function<void(bool)>& func) {
+        player_search = func;
+    }
+
+    void NotifyPlayerSearch(bool nintendo_servers) {
+        if (player_search) {
+            player_search(nintendo_servers);
+        }
+    }
+
     void SetDebugNextProcessFlag() {
         debug_next_process = true;
     }
@@ -616,6 +631,7 @@ private:
 
     Common::Vec3<u8> info_led_color;
     std::function<void()> info_led_color_changed;
+    std::function<void(bool)> player_search;
 
     bool debug_next_process;
     int override_gdb_port = -1;

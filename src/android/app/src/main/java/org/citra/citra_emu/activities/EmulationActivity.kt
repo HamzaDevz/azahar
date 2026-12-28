@@ -36,6 +36,7 @@ import org.citra.citra_emu.R
 import org.citra.citra_emu.camera.StillImageCameraHelper.onFilePickerResult
 import org.citra.citra_emu.contracts.OpenFileResultContract
 import org.citra.citra_emu.databinding.ActivityEmulationBinding
+import org.citra.citra_emu.dialogs.LobbyBrowser
 import org.citra.citra_emu.dialogs.NetPlayDialog
 import org.citra.citra_emu.display.ScreenAdjustmentUtil
 import org.citra.citra_emu.display.SecondaryDisplay
@@ -380,6 +381,70 @@ class EmulationActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    private var lastPlayerSearch = 0L
+    private var localSearchAnswered = false
+    private var searchLobby: LobbyBrowser? = null
+
+    /**
+     * The game looks for other players, who can only be found in a room: offers the public rooms,
+     * or joins one once the player has chosen a first one for this game. Called several times for
+     * one search, from the emulation thread.
+     */
+    fun onPlayerSearch(nintendoServers: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        val sameSearch = now - lastPlayerSearch < SAME_SEARCH_MS
+        lastPlayerSearch = now
+        if (sameSearch) return
+        // Some games look around them all the time: the list opens once only for them
+        if (!nintendoServers && localSearchAnswered && !NetPlayManager.autoJoin) return
+        val joined = NetPlayManager.netPlayIsJoined()
+        if (joined && !nintendoServers) return
+
+        runOnUiThread {
+            if (isFinishing || isDestroyed || searchLobby?.isShowing == true) return@runOnUiThread
+            if (joined) {
+                Toast.makeText(this, R.string.multiplayer_choose_local, Toast.LENGTH_LONG).show()
+                return@runOnUiThread
+            }
+            if (!NetPlayManager.isUsernameValid()) {
+                Toast.makeText(this, R.string.username_invalid, Toast.LENGTH_LONG).show()
+                return@runOnUiThread
+            }
+            if (!nintendoServers) localSearchAnswered = true
+            val hint = if (nintendoServers) {
+                R.string.multiplayer_servers_closed
+            } else {
+                R.string.multiplayer_search_needs_room
+            }
+            if (!NetPlayManager.autoJoin) {
+                showSearchLobby(hint)
+                return@runOnUiThread
+            }
+            Toast.makeText(this, R.string.multiplayer_room_joining, Toast.LENGTH_SHORT).show()
+            NetPlayManager.joinPlayedRoomAsync { room ->
+                when {
+                    isFinishing || isDestroyed -> {}
+
+                    room == null -> showSearchLobby(hint)
+
+                    else -> {
+                        val text = if (nintendoServers) {
+                            getString(R.string.multiplayer_choose_local)
+                        } else {
+                            getString(R.string.multiplayer_room_title, room.name)
+                        }
+                        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showSearchLobby(hint: Int) {
+        if (searchLobby?.isShowing == true || NetPlayManager.netPlayIsJoined()) return
+        searchLobby = LobbyBrowser(this, getString(hint)).also { it.show() }
+    }
+
     fun addNetPlayMessages(type: Int, msg: String) {
         NetPlayManager.addNetPlayMessage(type, msg)
     }
@@ -576,6 +641,9 @@ class EmulationActivity : AppCompatActivity() {
         }
 
     companion object {
+        // Two signs of a search closer than this belong to the same search
+        private const val SAME_SEARCH_MS = 10000L
+
         @Volatile
         private var instance: EmulationActivity? = null
 

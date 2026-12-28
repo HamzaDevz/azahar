@@ -61,6 +61,16 @@
                 </FrameLayout>
             </LinearLayout>
 
+            <TextView
+                android:id="@+id/search_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingHorizontal="24dp"
+                android:paddingTop="4dp"
+                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                android:visibility="gone" />
+
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/search_background"
                 style="?attr/materialCardViewFilledStyle"

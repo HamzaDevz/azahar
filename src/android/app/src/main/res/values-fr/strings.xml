@@ -1075,6 +1075,9 @@
     <string name="multiplayer_unban_message">Êtes-vous sûr de débannir %1$s ?</string>
     <string name="multiplayer_ban">Bannir l\'utilisateur</string>
     <string name="multiplayer_room_browser">Salons publics</string>
+    <string name="multiplayer_servers_closed">Les serveurs en ligne de Nintendo sont fermés. Rejoins un salon ici, puis choisis « Multijoueur local » dans le jeu.</string>
+    <string name="multiplayer_search_needs_room">Le jeu cherche des joueurs autour de toi. Rejoins un salon ici pour en trouver.</string>
+    <string name="multiplayer_choose_local">Salon rejoint : choisis « Multijoueur local » dans le jeu</string>
     <string name="multiplayer_no_rooms_found">Pas de salons publics trouvés</string>
     <string name="multiplayer_password_required">Mot de passe requis</string>
     <string name="multiplayer_game">Jeu</string>

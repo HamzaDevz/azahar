@@ -29,7 +29,9 @@ import org.citra.citra_emu.databinding.DialogLobbyBrowserBinding
 import org.citra.citra_emu.databinding.ItemLobbyRoomBinding
 import org.citra.citra_emu.utils.NetPlayManager
 
-class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
+/** [searchHint] tells why the list opened by itself, when the game looks for other players. */
+class LobbyBrowser(context: Context, private val searchHint: String? = null) :
+    BottomSheetDialog(context) {
     private lateinit var binding: DialogLobbyBrowserBinding
     private lateinit var adapter: LobbyRoomAdapter
     private val handler = Handler(Looper.getMainLooper())
@@ -49,6 +51,11 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
         binding.emptyRefreshButton.setOnClickListener {
             binding.progressBar.visibility = View.VISIBLE
             refreshRoomList()
+        }
+
+        searchHint?.let {
+            binding.searchHint.text = it
+            binding.searchHint.visibility = View.VISIBLE
         }
 
         setupRecyclerView()
@@ -101,6 +108,8 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
             adapter.filterAndSearch()
             binding.refreshButton.isEnabled = true
             binding.progressBar.visibility = View.GONE
+            // The first room is one press away with a gamepad
+            if (rooms.isNotEmpty()) binding.roomList.post { binding.roomList.requestFocus() }
         }
     }
 
@@ -141,7 +150,16 @@ class LobbyBrowser(context: Context) : BottomSheetDialog(context) {
                     NetPlayManager.showJoinError(result)
                 } else if (isShowing) {
                     dismiss()
-                    NetPlayDialog(context).show()
+                    NetPlayManager.autoJoin = true
+                    if (searchHint == null) {
+                        NetPlayDialog(context).show()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            R.string.multiplayer_choose_local,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
         }.start()

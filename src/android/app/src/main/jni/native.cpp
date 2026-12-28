@@ -1155,6 +1155,16 @@ Java_org_citra_citra_1emu_NativeLibrary_initMultiplayer(JNIEnv* env, [[maybe_unu
     multiplayer = std::make_unique<AndroidMultiplayer>(Core::System::GetInstance(),
                                                        announce_multiplayer_session);
     multiplayer->NetworkInit();
+
+    Core::System::GetInstance().RegisterPlayerSearch([](bool nintendo_servers) {
+        // With the online modules of the console, the game may reach another server
+        if (nintendo_servers && Settings::values.enable_required_online_lle_modules) {
+            return;
+        }
+        IDCache::GetEnvForThread()->CallStaticVoidMethod(IDCache::GetNativeLibraryClass(),
+                                                         IDCache::GetOnPlayerSearch(),
+                                                         static_cast<jboolean>(nintendo_servers));
+    });
 }
 
 JNIEXPORT jobjectArray JNICALL Java_org_citra_citra_1emu_utils_NetPlayManager_netPlayGetPublicRooms(

@@ -33,6 +33,7 @@ static jmethodID s_exit_emulation_activity;
 static jmethodID s_request_camera_permission;
 static jmethodID s_request_mic_permission;
 static jmethodID s_add_netplay_message;
+static jmethodID s_on_player_search;
 static jmethodID s_clear_chat;
 
 static jclass s_cheat_class;
@@ -109,6 +110,10 @@ jmethodID GetRequestMicPermission() {
 
 jmethodID GetAddNetPlayMessage() {
     return s_add_netplay_message;
+}
+
+jmethodID GetOnPlayerSearch() {
+    return s_on_player_search;
 }
 
 jmethodID ClearChat() {
@@ -196,6 +201,8 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved) {
         env->GetStaticMethodID(s_native_library_class, "requestMicPermission", "()Z");
     s_add_netplay_message = env->GetStaticMethodID(s_native_library_class, "addNetPlayMessage",
                                                    "(ILjava/lang/String;)V");
+    s_on_player_search =
+        env->GetStaticMethodID(s_native_library_class, "onPlayerSearch", "(Z)V");
     s_clear_chat = env->GetStaticMethodID(s_native_library_class, "clearChat", "()V");
 
     env->DeleteLocalRef(native_library_class);

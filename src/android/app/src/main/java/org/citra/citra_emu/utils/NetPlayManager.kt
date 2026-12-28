@@ -121,15 +121,43 @@ object NetPlayManager {
         // ones to join with the most players.
         val titleId = NativeLibrary.getRunningTitleId()
         return rooms.sortedWith(
-            compareByDescending<RoomInfo> { room ->
-                titleId != 0L && !room.hasPassword && room.members.size < room.maxPlayers &&
-                    room.members.any { it.gameId == titleId }
-            }
+            compareByDescending<RoomInfo> { canPlayIn(it, titleId) }
                 .thenByDescending { titleId != 0L && it.preferredGameId == titleId }
                 .thenBy { it.hasPassword }
                 .thenBy { it.members.size >= it.maxPlayers }
                 .thenByDescending { it.members.size }
         )
+    }
+
+    private fun canPlayIn(room: RoomInfo, titleId: Long): Boolean =
+        titleId != 0L && !room.hasPassword && room.members.size < room.maxPlayers &&
+            room.members.any { it.gameId == titleId }
+
+    private fun autoJoinKey() = "NetPlayAutoJoin_%016X".format(NativeLibrary.getRunningTitleId())
+
+    /**
+     * Whether a search of the running game may join a public room by itself. A room shows the name
+     * and the address of the player to the others, so it takes a first room chosen by hand.
+     */
+    var autoJoin: Boolean
+        get() = PreferenceManager.getDefaultSharedPreferences(CitraApplication.appContext)
+            .getBoolean(autoJoinKey(), false)
+        set(value) = PreferenceManager.getDefaultSharedPreferences(CitraApplication.appContext)
+            .edit().putBoolean(autoJoinKey(), value).apply()
+
+    /**
+     * Joins the room with the most players of the running game. The callback gets the room, or null
+     * when nobody plays it or when the room did not let us in.
+     */
+    fun joinPlayedRoomAsync(callback: (RoomInfo?) -> Unit) {
+        Thread {
+            val titleId = NativeLibrary.getRunningTitleId()
+            val room = getPublicRooms().firstOrNull()?.takeIf {
+                canPlayIn(it, titleId) &&
+                    netPlayJoinRoom(it.ip, it.port, getUsername(), "") == 0
+            }
+            Handler(Looper.getMainLooper()).post { callback(room) }
+        }.start()
     }
 
     fun refreshRoomListAsync(callback: (List<RoomInfo>) -> Unit) {
