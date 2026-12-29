@@ -42,6 +42,7 @@ import org.citra.citra_emu.display.ScreenAdjustmentUtil
 import org.citra.citra_emu.display.SecondaryDisplay
 import org.citra.citra_emu.features.input.GamepadEventHandler
 import org.citra.citra_emu.features.input.GamepadHelper
+import org.citra.citra_emu.features.input.InputMappingManager
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.model.IntSetting
@@ -430,9 +431,25 @@ class EmulationActivity : AppCompatActivity() {
         if (searchLobby?.isShowing == true || NetPlayManager.netPlayIsJoined()) return
         searchLobby = LobbyBrowser(this, getString(R.string.multiplayer_servers_closed)).also {
             // The list takes the keys of the game: Select+Start must still leave it
-            it.setOnKeyListener { _, _, event -> handleExitCombo(event) || isExitKey(event) }
+            it.setOnKeyListener { _, _, event ->
+                handleExitCombo(event) || isExitKey(event) || handleLobbyKey(it, event)
+            }
             it.show()
         }
+    }
+
+    // The buttons that are A and B in the game choose and close here too, whatever Android calls them
+    private fun handleLobbyKey(lobby: LobbyBrowser, event: KeyEvent): Boolean {
+        if (!KeyEvent.isGamepadButton(event.keyCode)) return false
+        val buttons = InputMappingManager.getOutButtonsForKey(event.keyCode)
+        if (NativeLibrary.ButtonType.BUTTON_A in buttons) {
+            return lobby.dispatchKeyEvent(KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER))
+        }
+        if (NativeLibrary.ButtonType.BUTTON_B in buttons) {
+            if (event.action == KeyEvent.ACTION_UP) lobby.cancel()
+            return true
+        }
+        return false
     }
 
     fun addNetPlayMessages(type: Int, msg: String) {
