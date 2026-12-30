@@ -44,7 +44,7 @@ static std::string LutScale(u32 lut) {
 // High precision may or may not be supported in GLES3. If it isn't, use medium precision instead.
 static constexpr char fragment_shader_precision_OES[] = R"(
 #if GL_ES
-#ifdef GL_FRAGMENT_PRECISION_HIGH
+#if defined(GL_FRAGMENT_PRECISION_HIGH)
 precision highp int;
 precision highp float;
 precision highp samplerBuffer;
@@ -55,7 +55,15 @@ precision mediump float;
 precision mediump samplerBuffer;
 precision mediump uimage2D;
 #endif // GL_FRAGMENT_PRECISION_HIGH
-#endif
+#endif // GL_ES
+)";
+
+constexpr static std::string_view fast_precision_header = R"(
+#if USE_FLOAT16
+#define medp mediump
+#else
+#define medp
+#endif // USE_FLOAT16
 )";
 
 constexpr static std::string_view FSUniformBlockDef = R"(
@@ -159,13 +167,13 @@ vec4 secondary_fragment_color = vec4(0.0);
            "vec4 next_combiner_buffer = tev_combiner_buffer_color;\n"
            "vec4 combiner_output = vec4(0.0);\n";
 
-    out += "vec3 color_results_1 = vec3(0.0);\n"
-           "vec3 color_results_2 = vec3(0.0);\n"
-           "vec3 color_results_3 = vec3(0.0);\n";
+    out += "medp vec3 color_results_1 = vec3(0.0);\n"
+           "medp vec3 color_results_2 = vec3(0.0);\n"
+           "medp vec3 color_results_3 = vec3(0.0);\n";
 
-    out += "float alpha_results_1 = 0.0;\n"
-           "float alpha_results_2 = 0.0;\n"
-           "float alpha_results_3 = 0.0;\n";
+    out += "medp float alpha_results_1 = 0.0;\n"
+           "medp float alpha_results_2 = 0.0;\n"
+           "medp float alpha_results_3 = 0.0;\n";
 
     // Write shader source to emulate PICA TEV stages
     for (u32 index = 0; index < config.texture.tev_stages.size(); index++) {
@@ -434,7 +442,7 @@ void FragmentModule::WriteAlphaTestCondition(FramebufferRegs::CompareFunc func) 
         case CompareFunc::GreaterThanOrEqual: {
             static constexpr std::array op{"!=", "==", ">=", ">", "<=", "<"};
             const auto index = static_cast<u32>(func) - static_cast<u32>(CompareFunc::Equal);
-            return fmt::format("int(combiner_output.a * 255.0) {} alphatest_ref", op[index]);
+            return fmt::format("int(round(combiner_output.a * 255.0)) {} alphatest_ref", op[index]);
         }
         default:
             LOG_CRITICAL(Render, "Unknown alpha test condition {}", func);
@@ -501,18 +509,18 @@ void FragmentModule::WriteLighting() {
     const auto& lighting = config.lighting;
 
     // Define lighting globals
-    out += "vec4 diffuse_sum = vec4(0.0, 0.0, 0.0, 1.0);\n"
-           "vec4 specular_sum = vec4(0.0, 0.0, 0.0, 1.0);\n"
+    out += "medp vec4 diffuse_sum = vec4(0.0, 0.0, 0.0, 1.0);\n"
+           "medp vec4 specular_sum = vec4(0.0, 0.0, 0.0, 1.0);\n"
            "vec3 light_vector = vec3(0.0);\n"
            "float light_distance = 0.0;\n"
            "vec3 refl_value = vec3(0.0);\n"
-           "vec3 spot_dir = vec3(0.0);\n"
-           "vec3 half_vector = vec3(0.0);\n"
-           "float dot_product = 0.0;\n"
-           "float clamp_highlights = 1.0;\n"
-           "float geo_factor = 1.0;\n"
-           "float spot_atten = 1.0;\n"
-           "float dist_atten = 1.0;\n";
+           "medp vec3 spot_dir = vec3(0.0);\n"
+           "medp vec3 half_vector = vec3(0.0);\n"
+           "medp float dot_product = 0.0;\n"
+           "medp float clamp_highlights = 1.0;\n"
+           "medp float geo_factor = 1.0;\n"
+           "medp float spot_atten = 1.0;\n"
+           "medp float dist_atten = 1.0;\n";
 
     // Compute fragment normals and tangents
     const auto perturbation = [&] {
@@ -521,13 +529,13 @@ void FragmentModule::WriteLighting() {
 
     if (user.use_custom_normal) {
         const auto texel = fmt::format("2.0 * (texture(tex_normal, texcoord0)).rgb - 1.0");
-        out += fmt::format("vec3 surface_normal = {};\n", texel);
-        out += "vec3 surface_tangent = vec3(1.0, 0.0, 0.0);\n";
+        out += fmt::format("medp vec3 surface_normal = {};\n", texel);
+        out += "medp vec3 surface_tangent = vec3(1.0, 0.0, 0.0);\n";
     } else {
         switch (lighting.bump_mode) {
         case LightingRegs::LightingBumpMode::NormalMap: {
             // Bump mapping is enabled using a normal map
-            out += fmt::format("vec3 surface_normal = {};\n", perturbation());
+            out += fmt::format("medp vec3 surface_normal = {};\n", perturbation());
 
             // Recompute Z-component of perturbation if 'renorm' is enabled, this provides a higher
             // precision result
@@ -538,24 +546,24 @@ void FragmentModule::WriteLighting() {
             }
 
             // The tangent vector is not perturbed by the normal map and is just a unit vector.
-            out += "vec3 surface_tangent = vec3(1.0, 0.0, 0.0);\n";
+            out += "medp vec3 surface_tangent = vec3(1.0, 0.0, 0.0);\n";
             break;
         }
         case LightingRegs::LightingBumpMode::TangentMap: {
             // Bump mapping is enabled using a tangent map
-            out += fmt::format("vec3 surface_tangent = {};\n", perturbation());
+            out += fmt::format("medp vec3 surface_tangent = {};\n", perturbation());
             // Mathematically, recomputing Z-component of the tangent vector won't affect the
             // relevant computation below, which is also confirmed on 3DS. So we don't bother
             // recomputing here even if 'renorm' is enabled.
 
             // The normal vector is not perturbed by the tangent map and is just a unit vector.
-            out += "vec3 surface_normal = vec3(0.0, 0.0, 1.0);\n";
+            out += "medp vec3 surface_normal = vec3(0.0, 0.0, 1.0);\n";
             break;
         }
         default:
             // No bump mapping - surface local normal and tangent are just unit vectors
-            out += "vec3 surface_normal = vec3(0.0, 0.0, 1.0);\n"
-                   "vec3 surface_tangent = vec3(1.0, 0.0, 0.0);\n";
+            out += "medp vec3 surface_normal = vec3(0.0, 0.0, 1.0);\n"
+                   "medp vec3 surface_tangent = vec3(1.0, 0.0, 0.0);\n";
         }
     }
 
@@ -566,26 +574,26 @@ void FragmentModule::WriteLighting() {
                "bvec4(AreQuaternionsOpposite(normquats[0], normquats[1])));\n"
                "vec4 normquat_2 = mix(normquats[2], -normquats[2], "
                "bvec4(AreQuaternionsOpposite(normquats[0], normquats[2])));\n"
-               "vec4 normquat = gl_BaryCoord.x * normquat_0 + gl_BaryCoord.y * normquat_1 + "
+               "medp vec4 normquat = gl_BaryCoord.x * normquat_0 + gl_BaryCoord.y * normquat_1 + "
                "gl_BaryCoord.z * normquat_2;\n";
     }
 
     // Rotate the surface-local normal by the interpolated normal quaternion to convert it to
     // eyespace.
-    out += "vec4 normalized_normquat = normalize(normquat);\n"
-           "vec3 normal = quaternion_rotate(normalized_normquat, surface_normal);\n"
-           "vec3 tangent = quaternion_rotate(normalized_normquat, surface_tangent);\n";
+    out += "medp vec4 normalized_normquat = normalize(normquat);\n"
+           "medp vec3 normal = quaternion_rotate(normalized_normquat, surface_normal);\n"
+           "medp vec3 tangent = quaternion_rotate(normalized_normquat, surface_tangent);\n";
 
     if (lighting.enable_shadow) {
         std::string shadow_texture =
             fmt::format("sampleTexUnit{}()", lighting.shadow_selector.Value());
         if (lighting.shadow_invert) {
-            out += fmt::format("vec4 shadow = vec4(1.0) - {};\n", shadow_texture);
+            out += fmt::format("medp vec4 shadow = vec4(1.0) - {};\n", shadow_texture);
         } else {
-            out += fmt::format("vec4 shadow = {};\n", shadow_texture);
+            out += fmt::format("medp vec4 shadow = {};\n", shadow_texture);
         }
     } else {
-        out += "vec4 shadow = vec4(1.0);\n";
+        out += "medp vec4 shadow = vec4(1.0);\n";
     }
 
     // Samples the specified lookup table for specular lighting
@@ -840,10 +848,10 @@ void FragmentModule::WriteFog() {
 
     // Generate clamped fog factor from LUT for given fog index
     out += "float fog_i = clamp(floor(fog_index), 0.0, 127.0);\n"
-           "float fog_f = fog_index - fog_i;\n"
-           "vec2 fog_lut_entry = texelFetch(texture_buffer_lut_lf, int(fog_i) + "
+           "medp float fog_f = fog_index - fog_i;\n"
+           "medp vec2 fog_lut_entry = texelFetch(texture_buffer_lut_lf, int(fog_i) + "
            "fog_lut_offset).rg;\n"
-           "float fog_factor = fog_lut_entry.r + fog_lut_entry.g * fog_f;\n"
+           "medp float fog_factor = fog_lut_entry.r + fog_lut_entry.g * fog_f;\n"
            "fog_factor = clamp(fog_factor, 0.0, 1.0);\n";
 
     // Blend the fog
@@ -879,10 +887,12 @@ endInvocationInterlock();
 uint old = imageLoad(shadow_buffer, image_coord).x;
 uint new1;
 uint old2;
-do {
-    old2 = old;
-    new1 = UpdateShadow(old, d, s);
-} while ((old = imageAtomicCompSwap(shadow_buffer, image_coord, old, new1)) != old2);
+if (!IS_HELPER_INVOCATION) {
+    do {
+        old2 = old;
+        new1 = UpdateShadow(old, d, s);
+    } while ((old = imageAtomicCompSwap(shadow_buffer, image_coord, old, new1)) != old2);
+}
 )";
     }
 }
@@ -941,8 +951,8 @@ void FragmentModule::WriteBlending() {
     }
 
     using BlendFactor = Pica::FramebufferRegs::BlendFactor;
-    out += "vec4 source_color = combiner_output;\n";
-    out += "vec4 dest_color = destFactor;\n";
+    out += "medp vec4 source_color = combiner_output;\n";
+    out += "medp vec4 dest_color = destFactor;\n";
     const auto get_factor = [&](BlendFactor factor) -> std::string {
         switch (factor) {
         case BlendFactor::Zero:
@@ -1266,6 +1276,17 @@ void FragmentModule::DefineExtensions() {
             out += "#define endInvocationInterlock()\n";
         } else {
             use_fragment_shader_interlock = false;
+            // Image atomics return undefined values in helper invocations, so do not run the loop
+            // in such cases. Desktop GLSL only has gl_HelperInvocation since 4.50.
+            if (!profile.is_vulkan) {
+                out += "#extension GL_ARB_ES3_1_compatibility : enable\n";
+            }
+            out += "#if defined(GL_ES) || __VERSION__ >= 450 || "
+                   "defined(GL_ARB_ES3_1_compatibility)\n"
+                   "#define IS_HELPER_INVOCATION gl_HelperInvocation\n"
+                   "#else\n"
+                   "#define IS_HELPER_INVOCATION false\n"
+                   "#endif\n";
         }
     }
     if (config.lighting.enable) {
@@ -1299,6 +1320,18 @@ void FragmentModule::DefineExtensions() {
     if (!profile.is_vulkan) {
         out += fragment_shader_precision_OES;
     }
+
+    // Fast precision
+    // TODO(wunk): Shadow-rendering must disable fp16 due to precision issues with certain stencil
+    // values such as '1/255'(0.0039215686274509803), truncating to a stencil value of 0. More
+    // careful rounding needs to be implemented here.
+    if (profile.has_float16 && !config.framebuffer.shadow_rendering) {
+        out += "#define USE_FLOAT16 1\n";
+    } else {
+        out += "#define USE_FLOAT16 0\n";
+    }
+
+    out += fast_precision_header;
 }
 
 void FragmentModule::DefineInterface() {
@@ -1310,7 +1343,7 @@ void FragmentModule::DefineInterface() {
     };
 
     // Input attributes
-    define_input("vec4 primary_color", Semantic::Color);
+    define_input("medp vec4 primary_color", Semantic::Color);
     define_input("vec2 texcoord0", Semantic::Texcoord0);
     define_input("vec2 texcoord1", Semantic::Texcoord1);
     define_input("vec2 texcoord2", Semantic::Texcoord2);

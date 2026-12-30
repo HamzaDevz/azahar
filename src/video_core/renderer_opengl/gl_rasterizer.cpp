@@ -165,8 +165,9 @@ RasterizerOpenGL::RasterizerOpenGL(Memory::MemorySystem& memory, Pica::PicaCore&
 
     glEnable(GL_BLEND);
 
-    glEnable(GL_MULTISAMPLE);
-    glEnable(GL_SAMPLE_SHADING);
+    // GL_MULTISAMPLE is enabled by default by the OpenGL spec
+    // Enable per-sample shading by default
+    state.multisample.sample_shading = GL_TRUE;
     glMinSampleShading(1.0f);
 }
 
@@ -845,7 +846,6 @@ void RasterizerOpenGL::UnbindSpecial() {
     state.image_shadow_texture_ny = 0;
     state.image_shadow_texture_pz = 0;
     state.image_shadow_texture_nz = 0;
-    state.image_shadow_buffer = 0;
 }
 
 void RasterizerOpenGL::FlushAll() {

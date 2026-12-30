@@ -126,6 +126,8 @@ bool CreateVulkanDevice(struct retro_vulkan_context* context, VkInstance instanc
         enabled_exts, available_exts, VK_EXT_PIPELINE_CREATION_CACHE_CONTROL_EXTENSION_NAME);
     const bool has_fragment_shader_barycentric = AddExtensionIfAvailable(
         enabled_exts, available_exts, VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
+    const bool has_shader_float16 = AddExtensionIfAvailable(
+        enabled_exts, available_exts, VK_KHR_SHADER_FLOAT16_INT8_EXTENSION_NAME);
     const bool has_fragment_shader_interlock = AddExtensionIfAvailable(
         enabled_exts, available_exts, VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME);
 
@@ -209,15 +211,6 @@ bool CreateVulkanDevice(struct retro_vulkan_context* context, VkInstance instanc
     VkPhysicalDeviceFeatures2 enabled_features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     enabled_features.features = merged_features;
 
-    VkPhysicalDeviceCustomBorderColorFeaturesEXT custom_border_color_features{
-        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT};
-    if (has_custom_border_color) {
-        custom_border_color_features.customBorderColors = VK_TRUE;
-        custom_border_color_features.customBorderColorWithoutFormat = VK_TRUE;
-        custom_border_color_features.pNext = enabled_features.pNext;
-        enabled_features.pNext = &custom_border_color_features;
-    }
-
     // Instance::CreateDevice() in src/video_core/renderer_vulkan/vk_instance.cpp uses these
     // features when the GPU supports them, except on drivers it blacklists
     PFN_vkGetPhysicalDeviceFeatures2 vkGetPhysicalDeviceFeatures2 =
@@ -230,6 +223,12 @@ bool CreateVulkanDevice(struct retro_vulkan_context* context, VkInstance instanc
         extension_features.pNext = enabled_features.pNext;
         enabled_features.pNext = &extension_features;
     };
+
+    VkPhysicalDeviceCustomBorderColorFeaturesEXT custom_border_color_features{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT};
+    if (has_custom_border_color) {
+        enable_supported_features(custom_border_color_features);
+    }
 
     VkPhysicalDeviceIndexTypeUint8FeaturesEXT index_type_uint8_features{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_INDEX_TYPE_UINT8_FEATURES_EXT};
@@ -256,6 +255,12 @@ bool CreateVulkanDevice(struct retro_vulkan_context* context, VkInstance instanc
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADER_BARYCENTRIC_FEATURES_KHR};
     if (has_fragment_shader_barycentric) {
         enable_supported_features(barycentric_features);
+    }
+
+    VkPhysicalDeviceShaderFloat16Int8FeaturesKHR shader_float16_features{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES_KHR};
+    if (has_shader_float16) {
+        enable_supported_features(shader_float16_features);
     }
 
     VkPhysicalDeviceFragmentShaderInterlockFeaturesEXT interlock_features{

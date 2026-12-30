@@ -9,6 +9,7 @@
 
 #include "video_core/pica/regs_framebuffer.h"
 #include "video_core/pica/regs_texturing.h"
+#include "video_core/pica_types.h"
 
 namespace Pica::Shader {
 struct FSConfig;
@@ -138,6 +139,12 @@ private:
 
     /// Pads the provided vector by inserting args at the end
     template <typename... Args>
+    [[nodiscard]] Id PadVectorF16(Id vector, Id pad_type_id, Args&&... args) {
+        return OpCompositeConstruct(pad_type_id, vector, ConstF16(args...));
+    }
+
+    /// Pads the provided vector by inserting args at the end
+    template <typename... Args>
     [[nodiscard]] Id PadVectorF32(Id vector, Id pad_type_id, Args&&... args) {
         return OpCompositeConstruct(pad_type_id, vector, ConstF32(args...));
     }
@@ -184,7 +191,7 @@ private:
         constexpr u32 size = static_cast<u32>(sizeof...(values));
         static_assert(size >= 2);
         const std::array constituents{Constant(u32_id, values)...};
-        const Id type = size <= 4 ? uvec_ids.Get(size) : TypeArray(u32_id, ConstU32(size));
+        const Id type = size <= 4 ? u32vec_ids.Get(size) : TypeArray(u32_id, ConstU32(size));
         return ConstantComposite(type, constituents);
     }
 
@@ -198,7 +205,7 @@ private:
         constexpr u32 size = static_cast<u32>(sizeof...(values));
         static_assert(size >= 2);
         const std::array constituents{Constant(i32_id, values)...};
-        const Id type = size <= 4 ? ivec_ids.Get(size) : TypeArray(i32_id, ConstU32(size));
+        const Id type = size <= 4 ? i32vec_ids.Get(size) : TypeArray(i32_id, ConstU32(size));
         return ConstantComposite(type, constituents);
     }
 
@@ -212,14 +219,102 @@ private:
         constexpr u32 size = static_cast<u32>(sizeof...(values));
         static_assert(size >= 2);
         const std::array constituents{Constant(f32_id, values)...};
-        const Id type = size <= 4 ? vec_ids.Get(size) : TypeArray(f32_id, ConstU32(size));
+        const Id type = size <= 4 ? f32vec_ids.Get(size) : TypeArray(f32_id, ConstU32(size));
         return ConstantComposite(type, constituents);
+    }
+
+    [[nodiscard]] Id ConstF16(f32 value) {
+        if (use_float16) {
+            return Constant(f16_id, Pica::f16::FromFloat32(value).ToRaw());
+        }
+        return Constant(f16_id, value);
+    }
+
+    template <typename... Args>
+    [[nodiscard]] Id ConstF16(Args... values) {
+        constexpr u32 size = static_cast<u32>(sizeof...(values));
+        static_assert(size >= 2);
+        const std::array constituents{
+            (use_float16 ? Constant(f16_id, Pica::f16::FromFloat32(values).ToRaw())
+                         : Constant(f16_id, values))...};
+        const Id type = size <= 4 ? f16vec_ids.Get(size) : TypeArray(f16_id, ConstU32(size));
+        return ConstantComposite(type, constituents);
+    }
+
+    // Converts to 16-bit floating point representation, if supported by the platform. Otherwise,
+    // preserved the 32-bit float with an optional relaxed precision decoration.
+    [[nodiscard]] Id ToF16(Id var, u32 size = 1, bool relax = false) {
+        if (!use_float16) [[likely]] {
+            if (relax) [[unlikely]] {
+                Decorate(var, spv::Decoration::RelaxedPrecision);
+            }
+            return var;
+        }
+
+        if (size > 1) {
+            return OpFConvert(f16vec_ids.Get(size), var);
+        }
+        return OpFConvert(f16_id, var);
+        // Note: For debugging, use OpQuantizeToF16 here simulate the behavior of OpFConvert to
+        // f16 when the platform does not support float16
+        // return OpQuantizeToF16(f16_id, var);
+    }
+
+    [[nodiscard]] Id ToF32(Id var, u32 size = 1) {
+        if (!use_float16) [[likely]] {
+            return var;
+        }
+
+        if (size > 1) {
+            return OpFConvert(f32vec_ids.Get(size), var);
+        }
+        return OpFConvert(f32_id, var);
+    }
+
+    // Flush all NaN values of a scalar or vector to 0.0. Typically used after a normalize operation
+    // due to some vendors, such as Nvidia, returning NaN when normalizing a zero vector.
+    [[nodiscard]] Id SantitizeNan(Id var, u32 size = 1) {
+        if (size > 1) {
+            const Id is_nan{OpIsNan(bvec_ids.Get(size), var)};
+            if (!use_float16) [[likely]] {
+                return OpSelect(f32vec_ids.Get(size), is_nan, ConstantNull(f32vec_ids.Get(size)),
+                                var);
+            }
+            return OpSelect(f16vec_ids.Get(size), is_nan, ConstantNull(f16vec_ids.Get(size)), var);
+        }
+
+        const Id is_nan{OpIsNan(bool_id, var)};
+        if (!use_float16) [[likely]] {
+            return OpSelect(f32_id, is_nan, ConstantNull(f32_id), var);
+        }
+        return OpSelect(f16_id, is_nan, ConstantNull(f16_id), var);
+    }
+
+    [[nodiscard]] Id F16Normalize(Id var, u32 size = 3) {
+        if (!use_float16) [[likely]] {
+            return OpNormalize(f32vec_ids.Get(size), var);
+        }
+        // Upcast to 32-bit floats to mitigate precision errors
+        return ToF16(OpNormalize(f32vec_ids.Get(size), ToF32(var, size)), size);
+
+        // TODO(wunk): Find largest component(max3), scale all components by largest component to
+        // keep the intermediate dot-product below 3.0, and then do an fp16 normalize to try and
+        // reclaim some precision.
+    }
+
+    // The same as F16Normalize, but flushes NaN values to 0.0 due to some vendors, such as Nvidia
+    // returning NaN when normalizing a zero vector.
+    [[nodiscard]] Id F16SafeNormalize(Id var, u32 size = 3) {
+        return SantitizeNan(F16Normalize(var, size), size);
     }
 
     void DefineArithmeticTypes();
     void DefineEntryPoint();
     void DefineUniformStructs();
     void DefineInterface();
+    void DefineShadowHelpers();
+    Id EncodeShadow(Id pixel);
+    Id DecodeShadow(Id pixel);
     Id CompareShadow(Id pixel, Id z);
 
 private:
@@ -227,6 +322,8 @@ private:
     const Profile& profile;
 
     bool use_fragment_shader_barycentric{};
+    bool use_fragment_shader_interlock{};
+    bool use_float16{};
 
     Id void_id{};
     Id bool_id{};
@@ -234,15 +331,21 @@ private:
     Id i32_id{};
     Id u32_id{};
 
-    VectorIds vec_ids{};
-    VectorIds ivec_ids{};
-    VectorIds uvec_ids{};
     VectorIds bvec_ids{};
+    VectorIds f32vec_ids{};
+    VectorIds i32vec_ids{};
+    VectorIds u32vec_ids{};
+
+    // Depending on the platform-support, f16 might be up-casted to f32 with relaxed-precision
+    // decoration
+    Id f16_id{};
+    VectorIds f16vec_ids{};
 
     Id image2d_id{};
     Id image_cube_id{};
     Id image_buffer_id{};
     Id image2d_u32_id{};
+    Id shadow_buffer_u32_id{};
     Id sampler_id{};
     Id shader_data_id{};
 
@@ -256,11 +359,13 @@ private:
     Id gl_frag_coord_id{};
     Id gl_frag_depth_id{};
     Id gl_bary_coord_id{};
+    Id gl_helper_invocation_id{};
     Id depth{};
 
     Id tex0_id{};
     Id tex1_id{};
     Id tex2_id{};
+    Id shadow_buffer{};
     Id texture_buffer_lut_lf_id{};
     Id texture_buffer_lut_rg_id{};
     Id texture_buffer_lut_rgba_id{};
@@ -284,9 +389,92 @@ private:
     Id alpha_results_3{};
 
     Id sample_tex_unit_func[NUM_TEX_UNITS]{};
+    Id write_shadow_func{};
+    Id update_shadow_func{};
     Id noise1d_table{};
     Id noise2d_table{};
     Id lut_offsets{};
+
+    void If(auto&& if_cond, auto&& if_body) {
+        const Id if_header{OpLabel()};
+        const Id if_body_block{OpLabel()};
+        const Id merge{OpLabel()};
+
+        // Start the if-statement
+        OpBranch(if_header);
+
+        // If header: Declares the merge block and branches to the if-body or else-body
+        AddLabel(if_header);
+        const Id cond{if_cond()};
+        OpSelectionMerge(merge, spv::SelectionControlMask::MaskNone);
+        OpBranchConditional(cond, if_body_block, merge);
+
+        // If body: Executes when the condition is true
+        AddLabel(if_body_block);
+        if_body();
+        OpBranch(merge);
+
+        // Merge block: Execution resumes here after the if-statement is finished
+        AddLabel(merge);
+    }
+
+    void IfElse(auto&& if_cond, auto&& if_body, auto&& else_body) {
+        const Id if_header{OpLabel()};
+        const Id if_body_block{OpLabel()};
+        const Id else_body_block{OpLabel()};
+        const Id merge{OpLabel()};
+
+        // Start the if-statement
+        OpBranch(if_header);
+
+        // If header: Declares the merge block and branches to the if-body or else-body
+        AddLabel(if_header);
+        const Id cond{if_cond()};
+        OpSelectionMerge(merge, spv::SelectionControlMask::MaskNone);
+        OpBranchConditional(cond, if_body_block, else_body_block);
+
+        // If body: Executes when the condition is true
+        AddLabel(if_body_block);
+        if_body();
+        OpBranch(merge);
+
+        // Else body: Executes when the condition is false
+        AddLabel(else_body_block);
+        else_body();
+        OpBranch(merge);
+
+        // Merge block: Execution resumes here after the if-statement is finished
+        AddLabel(merge);
+    }
+
+    // Emits a do-while loop with the provided body and condition lambdas
+    void DoWhile(auto&& while_body, auto&& while_cond) {
+        const Id header{OpLabel()};
+        const Id body{OpLabel()};
+        const Id continue_block{OpLabel()};
+        const Id merge{OpLabel()};
+
+        // Start the loop
+        OpBranch(header);
+
+        // Loop header: Declares the merge and continue blocks, and branches to the loop body
+        AddLabel(header);
+        OpLoopMerge(merge, continue_block, spv::LoopControlMask::MaskNone);
+        OpBranch(body);
+
+        // Loop body: Executes at least once
+        AddLabel(body);
+        while_body();
+        OpBranch(continue_block);
+
+        // Continue block: Execution resumes here after the loop body is finished
+        AddLabel(continue_block);
+        const Id cond{while_cond()};
+        OpBranchConditional(cond, header, merge);
+
+        // Merge block: Execution resumes here after the loop is finished
+        AddLabel(merge);
+    };
 };
 
 /**
