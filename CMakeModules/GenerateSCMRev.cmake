@@ -54,13 +54,31 @@ endif()
 string(MD5 SHADER_CACHE_VERSION "${COMBINED}")
 
 # Our own commits since the last upstream merge keep the save state layout, so a suspended game
-# survives an odin3 update. A merge may change a serialized class: it starts the list again.
+# survives an odin3 update. A merge may change a serialized class: it starts the list again, unless
+# the upstream commit it brought is listed here, once its serialized classes were compared.
+set(SAVESTATE_SAME_LAYOUT
+    ab42e9699edc0702d3b78ade53f749f832c2243f
+)
 set(SAVESTATE_REVS "")
-execute_process(COMMAND git log -1 --merges --first-parent --format=%H
-                WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-                OUTPUT_VARIABLE LAST_MERGE OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-if (LAST_MERGE)
-    execute_process(COMMAND git rev-list --first-parent "${LAST_MERGE}^..HEAD"
+set(SAVESTATE_FROM HEAD)
+while (TRUE)
+    execute_process(COMMAND git log -1 --merges --first-parent --format=%H "${SAVESTATE_FROM}"
+                    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                    OUTPUT_VARIABLE LAST_MERGE OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if (NOT LAST_MERGE)
+        break()
+    endif()
+    set(SAVESTATE_BASE "${LAST_MERGE}")
+    execute_process(COMMAND git rev-parse --verify "${LAST_MERGE}^2"
+                    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                    OUTPUT_VARIABLE MERGED OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if (NOT MERGED IN_LIST SAVESTATE_SAME_LAYOUT)
+        break()
+    endif()
+    set(SAVESTATE_FROM "${LAST_MERGE}^1")
+endwhile()
+if (SAVESTATE_BASE)
+    execute_process(COMMAND git rev-list --first-parent "${SAVESTATE_BASE}^..HEAD"
                     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
                     OUTPUT_VARIABLE SAVESTATE_REVS OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     string(REPLACE "\n" " " SAVESTATE_REVS "${SAVESTATE_REVS}")
