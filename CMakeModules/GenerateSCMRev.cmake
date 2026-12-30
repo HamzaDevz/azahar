@@ -54,31 +54,29 @@ endif()
 string(MD5 SHADER_CACHE_VERSION "${COMBINED}")
 
 # Our own commits since the last upstream merge keep the save state layout, so a suspended game
-# survives an odin3 update. A merge may change a serialized class: it starts the list again, unless
-# the upstream commit it brought is listed here, once its serialized classes were compared.
+# survives an odin3 update. A merge may change a serialized class: it starts the list again.
+set(SAVESTATE_REVS "")
+execute_process(COMMAND git log -1 --merges --first-parent --format=%H
+                WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                OUTPUT_VARIABLE LAST_MERGE OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+# These merged upstream commits had their serialized classes compared and change none: the list goes on.
 set(SAVESTATE_SAME_LAYOUT
     ab42e9699edc0702d3b78ade53f749f832c2243f
 )
-set(SAVESTATE_REVS "")
-set(SAVESTATE_FROM HEAD)
-while (TRUE)
-    execute_process(COMMAND git log -1 --merges --first-parent --format=%H "${SAVESTATE_FROM}"
-                    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-                    OUTPUT_VARIABLE LAST_MERGE OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    if (NOT LAST_MERGE)
-        break()
-    endif()
-    set(SAVESTATE_BASE "${LAST_MERGE}")
+while (LAST_MERGE)
     execute_process(COMMAND git rev-parse --verify "${LAST_MERGE}^2"
                     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
                     OUTPUT_VARIABLE MERGED OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    if (NOT MERGED IN_LIST SAVESTATE_SAME_LAYOUT)
+    execute_process(COMMAND git log -1 --merges --first-parent --format=%H "${LAST_MERGE}^1"
+                    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                    OUTPUT_VARIABLE PREVIOUS_MERGE OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if (NOT MERGED IN_LIST SAVESTATE_SAME_LAYOUT OR NOT PREVIOUS_MERGE)
         break()
     endif()
-    set(SAVESTATE_FROM "${LAST_MERGE}^1")
+    set(LAST_MERGE "${PREVIOUS_MERGE}")
 endwhile()
-if (SAVESTATE_BASE)
-    execute_process(COMMAND git rev-list --first-parent "${SAVESTATE_BASE}^..HEAD"
+if (LAST_MERGE)
+    execute_process(COMMAND git rev-list --first-parent "${LAST_MERGE}^..HEAD"
                     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
                     OUTPUT_VARIABLE SAVESTATE_REVS OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     string(REPLACE "\n" " " SAVESTATE_REVS "${SAVESTATE_REVS}")
