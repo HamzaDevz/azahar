@@ -23,8 +23,7 @@ public:
         write_ptr = read_ptr = new ElementPtr();
     }
     ~SPSCQueue() {
-        // this will empty out the whole queue
-        delete read_ptr;
+        DeleteAll();
     }
 
     [[nodiscard]] std::size_t Size() const {
@@ -64,8 +63,6 @@ public:
         ElementPtr* tmpptr = read_ptr;
         // advance the read pointer
         read_ptr = tmpptr->next.load();
-        // set the next element to nullptr to stop the recursive deletion
-        tmpptr->next.store(nullptr);
         delete tmpptr; // this also deletes the element
     }
 
@@ -78,7 +75,6 @@ public:
         ElementPtr* tmpptr = read_ptr;
         read_ptr = tmpptr->next.load(std::memory_order_acquire);
         t = std::move(tmpptr->current);
-        tmpptr->next.store(nullptr);
         delete tmpptr;
         return true;
     }
@@ -109,7 +105,7 @@ public:
     // not thread-safe
     void Clear() {
         size.store(0);
-        delete read_ptr;
+        DeleteAll();
         write_ptr = read_ptr = new ElementPtr();
     }
 
@@ -119,16 +115,19 @@ private:
     class ElementPtr {
     public:
         ElementPtr() = default;
-        ~ElementPtr() {
-            ElementPtr* next_ptr = next.load();
-
-            if (next_ptr)
-                delete next_ptr;
-        }
 
         T current;
         std::atomic<ElementPtr*> next{nullptr};
     };
+
+    // One element after the other: a recursive deletion overflows the stack on a long queue
+    void DeleteAll() {
+        while (read_ptr) {
+            ElementPtr* next_ptr = read_ptr->next.load();
+            delete read_ptr;
+            read_ptr = next_ptr;
+        }
+    }
 
     ElementPtr* write_ptr;
     ElementPtr* read_ptr;

@@ -3,6 +3,7 @@ add_executable(tests
     common/file_util.cpp
     common/param_package.cpp
     common/slot_vector.cpp
+    common/threadsafe_queue.cpp
     common/vector_math.cpp
     core/core_timing.cpp
     core/file_sys/path_parser.cpp

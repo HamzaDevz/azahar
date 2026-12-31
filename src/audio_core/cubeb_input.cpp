@@ -16,6 +16,9 @@ namespace AudioCore {
 
 using SampleQueue = Common::SPSCQueue<Samples>;
 
+// The stream keeps recording while the emulation is paused and nothing reads the queue
+constexpr std::size_t MaxQueuedBlocks = 64;
+
 struct CubebInput::Impl {
     cubeb* ctx = nullptr;
     cubeb_stream* stream = nullptr;
@@ -113,6 +116,7 @@ void CubebInput::StopSampling() {
         cubeb_stream_stop(impl->stream);
         cubeb_stream_destroy(impl->stream);
         impl->stream = nullptr;
+        impl->sample_queue.Clear();
     }
     if (impl->ctx) {
         cubeb_destroy(impl->ctx);
@@ -153,6 +157,10 @@ long CubebInput::Impl::DataCallback(cubeb_stream* stream, void* user_data, const
     auto impl = static_cast<Impl*>(user_data);
     if (!impl) {
         return 0;
+    }
+
+    if (impl->sample_queue.Size() >= MaxQueuedBlocks) {
+        return num_frames;
     }
 
     constexpr auto resample_s16_s8 = [](s16 sample) {
